@@ -84,6 +84,41 @@ func IsOperatorManaged(ctx context.Context, cl client.Client, obj client.Object)
 	}
 }
 
+// IsOperatorManagedClusterObj detects whether the given object is managed by the operator, i.e. labeled with:
+// - 'app.kubernetes.io/part-of=che.eclipse.org'
+// - 'app.kubernetes.io/managed-by=<flavor>-operator'
+// Unlike IsOperatorManaged, the component label is not checked, so it matches the objects of every component.
+func IsOperatorManagedClusterObj(obj client.Object) bool {
+	objLabels := obj.GetLabels()
+	return objLabels[constants.KubernetesPartOfLabelKey] == constants.CheEclipseOrg &&
+		objLabels[constants.KubernetesManagedByLabelKey] == defaults.GetOperatorName()
+}
+
+// mapOperatorManagedClusterObjToCheCluster maps an operator-managed cluster-scoped object to the CheCluster.
+// Cluster-scoped objects cannot be owned by the namespaced CheCluster, so they have to be mapped
+// explicitly to trigger a reconcile when they are changed or deleted.
+func mapOperatorManagedClusterObjToCheCluster(
+	ctx context.Context,
+	cl client.Client,
+	obj client.Object,
+) (bool, ctrl.Request) {
+	if !IsOperatorManagedClusterObj(obj) {
+		return false, ctrl.Request{}
+	}
+
+	checluster, _ := resources.CheCluster.Find(ctx, cl)
+	if checluster == nil {
+		return false, ctrl.Request{}
+	}
+
+	return true, ctrl.Request{
+		NamespacedName: types.NamespacedName{
+			Namespace: checluster.Namespace,
+			Name:      checluster.Name,
+		},
+	}
+}
+
 // IsClusterProxy detects whether given object is the cluster-scoped proxy configuration
 // that the operator reads proxy settings from.
 func IsClusterProxy(ctx context.Context, cl client.Client, obj client.Object) (bool, ctrl.Request) {

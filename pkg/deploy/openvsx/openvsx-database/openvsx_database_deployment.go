@@ -62,8 +62,6 @@ func getDeploymentSpec(cheCtx *chetypes.CheContext) (*appsv1.Deployment, error) 
 			Labels:    labels,
 		},
 		Spec: appsv1.DeploymentSpec{
-			RevisionHistoryLimit:    new(int32(10)),
-			ProgressDeadlineSeconds: new(int32(600)),
 			Selector: &metav1.LabelSelector{
 				MatchLabels: labels,
 			},

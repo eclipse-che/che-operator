@@ -13,9 +13,6 @@
 package resources
 
 import (
-	"maps"
-	"reflect"
-
 	"github.com/eclipse-che/che-operator/pkg/common/chetypes"
 	"github.com/eclipse-che/che-operator/pkg/provision/syncher"
 	"github.com/google/go-cmp/cmp"
@@ -28,17 +25,10 @@ var Service = &serviceHandler{
 	allowForceRecreate: true,
 	diff: cmp.Options{
 		cmpopts.IgnoreFields(corev1.Service{}, "TypeMeta"),
-		//var Service = cmp.Options{
-		//	cmpopts.IgnoreFields(corev1.Service{}, "TypeMeta", "ObjectMeta", "Status"),
 		cmp.Comparer(func(x, y corev1.ServiceSpec) bool {
-			return maps.Equal(x.Selector, y.Selector) && reflect.DeepEqual(x.Ports, y.Ports)
+			return cmp.Equal(x.Selector, y.Selector) &&
+				cmp.Equal(x.Ports, y.Ports, cmpopts.IgnoreFields(corev1.ServicePort{}, "NodePort", "AppProtocol"))
 		}),
-		//}
-
-		//cmp.Comparer(func(x, y corev1.ServiceSpec) bool {
-		//	return cmp.Equal(x.Ports, y.Ports, cmpopts.IgnoreFields(corev1.ServicePort{}, "NodePort")) &&
-		//		cmp.Equal(x.Selector, y.Selector)
-		//}),
 	},
 }
 

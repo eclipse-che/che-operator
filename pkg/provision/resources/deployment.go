@@ -309,13 +309,11 @@ func (d *deploymentHandler) mountAsSubPath(podSpec *corev1.PodSpec, resource mou
 		})
 
 	for _, key := range resource.dataKeys {
-		mountPath := path.Join("/", resource.annotations[constants.CheEclipseOrgMountPath], key)
-
 		podSpec.Containers[0].VolumeMounts = append(
 			podSpec.Containers[0].VolumeMounts,
 			corev1.VolumeMount{
 				Name:      resource.name,
-				MountPath: mountPath,
+				MountPath: path.Join("/", mountPath, key),
 				SubPath:   key,
 			},
 		)

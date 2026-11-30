@@ -3,8 +3,14 @@
 - Every component reconciler implements the `Reconcilable` interface (`pkg/reconciler/reconcile_manager.go`):
   `Reconcile()` and `Finalize()`. Component reconcilers live in `pkg/reconciler/<component>/`.
 - `Reconcile()` returns `(result, done, err)` — return `done=true` only when the component is fully reconciled.
-  The pipeline stops at the first `done=false`. Use `RequeueAfter: time.Second` in `result` for error recovery
-  and when dealing with cluster-scoped objects.
+  The pipeline stops at the first `done=false`. Set `RequeueAfter` in `result` only together with a nil error
+  (e.g. `done=false` while waiting for an object to become ready): controller-runtime ignores `result` when an
+  error is returned and requeues with exponential backoff instead.
+- The CheCluster controller watches operator-managed `ClusterRole`s and `ClusterRoleBinding`s (labeled
+  `app.kubernetes.io/part-of=che.eclipse.org` and `app.kubernetes.io/managed-by=<flavor>-operator`), so a change
+  or deletion triggers a reconcile even though they cannot be owned by the CheCluster. Label new cluster-scoped
+  objects with `chelabels.GetStandardLabels(component)` and add a watch in `SetupWithManager` for any other
+  cluster-scoped kind.
 - Structure `Reconcile()` as a thin wrapper over a `syncAll(cheCtx)` method that calls one `sync<Resource>` method
   per resource, and `Finalize()` as a wrapper over `deleteAll(cheCtx)` — see
   `pkg/reconciler/dashboard/dashboard_reconciler.go` for an example.

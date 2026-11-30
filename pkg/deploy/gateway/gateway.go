@@ -484,8 +484,6 @@ func getGatewayDeploymentSpec(cheCtx *chetypes.CheContext) (*appsv1.Deployment, 
 			Labels:    deployLabels,
 		},
 		Spec: appsv1.DeploymentSpec{
-			RevisionHistoryLimit:    new(int32(10)),
-			ProgressDeadlineSeconds: new(int32(600)),
 			Selector: &metav1.LabelSelector{
 				MatchLabels: labelsSelector,
 			},

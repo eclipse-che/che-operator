@@ -178,6 +178,21 @@ func (r *CheClusterReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		return []reconcile.Request{}
 	}
 
+	var toOperatorManagedClusterObjRequestMapper handler.MapFunc = func(
+		ctx context.Context,
+		obj client.Object,
+	) []reconcile.Request {
+		isOperatorManagedClusterObj, reconcileRequest := mapOperatorManagedClusterObjToCheCluster(
+			ctx,
+			r.clusterAPI.Client,
+			obj,
+		)
+		if isOperatorManagedClusterObj {
+			return []reconcile.Request{reconcileRequest}
+		}
+		return []reconcile.Request{}
+	}
+
 	var toClusterProxyRequestMapper handler.MapFunc = func(ctx context.Context, obj client.Object) []reconcile.Request {
 		isClusterProxy, reconcileRequest := IsClusterProxy(ctx, r.clusterAPI.Client, obj)
 		if isClusterProxy {
@@ -211,6 +226,14 @@ func (r *CheClusterReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		Watches(&corev1.Pod{},
 			handler.EnqueueRequestsFromMapFunc(toDevWorkspaceOperatorPodRequestMapper),
 			builder.WithPredicates(devWorkspaceOperatorPodPredicates),
+		).
+		Watches(&rbacv1.ClusterRole{},
+			handler.EnqueueRequestsFromMapFunc(toOperatorManagedClusterObjRequestMapper),
+			builder.WithPredicates(operatorManagedClusterObjPredicates),
+		).
+		Watches(&rbacv1.ClusterRoleBinding{},
+			handler.EnqueueRequestsFromMapFunc(toOperatorManagedClusterObjRequestMapper),
+			builder.WithPredicates(operatorManagedClusterObjPredicates),
 		)
 
 	if infrastructure.IsOpenShift() {

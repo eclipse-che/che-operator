@@ -42,6 +42,10 @@ var devWorkspaceOperatorPodPredicates = predicate.Funcs{
 	},
 }
 
+// operatorManagedClusterObjPredicates lets through only events of objects managed by the operator,
+// so that unrelated objects do not trigger a CheCluster lookup.
+var operatorManagedClusterObjPredicates = predicate.NewPredicateFuncs(IsOperatorManagedClusterObj)
+
 // inNamespaceOrDevWorkspaceOperatorPodEventFilter lets through events of objects in the watched namespace,
 // and of the DevWorkspace Operator controller pods, which run in the DevWorkspace Operator namespace.
 // It is applied with WithEventFilter, so it filters the events of all watches of the controller.
