@@ -320,8 +320,10 @@ func (r *CheClusterReconciler) Reconcile(ctx context.Context, req ctrl.Request) 
 		} else if notReadyErr, ok := errors.AsType[*cheerrors.NotReadyError](recErr); ok {
 			r.Log.Info(notReadyErr.Error())
 
-			// A resource being not ready is not a failure but a normal part of provisioning:
-			// e.g. a Deployment was just created and its pods have not started yet.
+			// A resource being not ready is not a failure but a normal part of provisioning.
+			// Error message or reason are not set
+
+			// Clear previous error.
 			cheCtx.CheCluster.Status.Reason = ""
 			cheCtx.CheCluster.Status.Message = ""
 
@@ -330,8 +332,10 @@ func (r *CheClusterReconciler) Reconcile(ctx context.Context, req ctrl.Request) 
 		} else if k8serrors.IsConflict(recErr) {
 			r.Log.Info("Reconcile failed with a conflict error, requeuing", "error", recErr.Error())
 
-			// Conflicts are frequent and harmless. Setting InstallOrUpdateRetrying here costs one status write now
-			// and another on the next pass to clear it, so the status flickers.
+			// Conflicts are harmless and are normal part of provisioning.
+			// Error message or reason are not set
+
+			// Clear previous error.
 			cheCtx.CheCluster.Status.Reason = ""
 			cheCtx.CheCluster.Status.Message = ""
 

@@ -53,8 +53,8 @@ func NewReconciler() *EditorsDefinitionsReconciler {
 	return &EditorsDefinitionsReconciler{}
 }
 
-func (p *EditorsDefinitionsReconciler) Reconcile(cheCtx *chetypes.CheContext) (reconcile.Result, bool, error) {
-	if err := p.syncAll(cheCtx); err != nil {
+func (r *EditorsDefinitionsReconciler) Reconcile(cheCtx *chetypes.CheContext) (reconcile.Result, bool, error) {
+	if err := r.syncAll(cheCtx); err != nil {
 		return reconcile.Result{},
 			false,
 			fmt.Errorf("failed to reconcile Editor definitions: %w", err)
@@ -63,11 +63,11 @@ func (p *EditorsDefinitionsReconciler) Reconcile(cheCtx *chetypes.CheContext) (r
 	return reconcile.Result{}, true, nil
 }
 
-func (p *EditorsDefinitionsReconciler) Finalize(_ *chetypes.CheContext) error {
+func (r *EditorsDefinitionsReconciler) Finalize(_ *chetypes.CheContext) error {
 	return nil
 }
 
-func (p *EditorsDefinitionsReconciler) syncAll(cheCtx *chetypes.CheContext) error {
+func (r *EditorsDefinitionsReconciler) syncAll(cheCtx *chetypes.CheContext) error {
 	editorDefinitions, err := readEditorDefinitions()
 	if err != nil {
 		return fmt.Errorf("failed to read editors definitions: %w", err)

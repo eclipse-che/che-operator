@@ -59,7 +59,7 @@ func newDeployment(name string, containers ...corev1.Container) *appsv1.Deployme
 }
 
 var _ = Describe("Deployment", func() {
-	Describe("ApplyOverrides", func() {
+	Describe("applyOverrides", func() {
 		var deployment *appsv1.Deployment
 
 		BeforeEach(func() {
@@ -69,47 +69,57 @@ var _ = Describe("Deployment", func() {
 		It("should do nothing when overrides are nil", func() {
 			deployment.Spec.Template.Spec.Containers[0].Image = "test/test:next"
 
-			Deployment.ApplyOverrides(deployment, nil)
+			Deployment.applyOverrides(deployment, nil)
 
 			Expect(deployment.Spec.Template.Spec.Containers[0].Image).To(Equal("test/test:next"))
 		})
 
 		It("should not fail on empty overrides", func() {
-			Deployment.ApplyOverrides(deployment, &chev2.Deployment{})
+			Deployment.applyOverrides(deployment, &chev2.Deployment{})
 		})
 
 		It("should apply container overrides to a single container", func() {
-			Deployment.ApplyOverrides(deployment, &chev2.Deployment{
+			test.StartOn(infrastructure.Kubernetes)
+
+			cheCtx := test.NewCheContextBuilder().Build()
+
+			Expect(Deployment.Customize(cheCtx, deployment, &chev2.Deployment{
 				Containers: []chev2.Container{
 					{
 						Image: "custom/image:1.0.0",
 					},
 				},
-			})
+			}, 0, 0)).To(Succeed())
 
 			Expect(deployment.Spec.Template.Spec.Containers[0].Image).To(Equal("custom/image:1.0.0"))
 		})
 
 		It("should apply container overrides by name when there are several containers", func() {
+			test.StartOn(infrastructure.Kubernetes)
+
 			deployment = newDeployment("test",
 				corev1.Container{Name: "server"},
 				corev1.Container{Name: "gateway"},
 			)
 
-			Deployment.ApplyOverrides(deployment, &chev2.Deployment{
+			cheCtx := test.NewCheContextBuilder().Build()
+
+			Expect(Deployment.Customize(cheCtx, deployment, &chev2.Deployment{
 				Containers: []chev2.Container{
 					{
 						Name:  "gateway",
 						Image: "custom/gateway:1.0.0",
 					},
 				},
-			})
+			}, 0, 0)).To(Succeed())
 
 			Expect(deployment.Spec.Template.Spec.Containers[0].Image).To(BeEmpty())
 			Expect(deployment.Spec.Template.Spec.Containers[1].Image).To(Equal("custom/gateway:1.0.0"))
 		})
 
 		It("should not update resources when container overrides have no resources", func() {
+			test.StartOn(infrastructure.Kubernetes)
+
 			deployment.Spec.Template.Spec.Containers[0].Resources = corev1.ResourceRequirements{
 				Requests: corev1.ResourceList{
 					corev1.ResourceMemory: resource.MustParse("100Mi"),
@@ -121,9 +131,19 @@ var _ = Describe("Deployment", func() {
 				},
 			}
 
-			Deployment.ApplyOverrides(deployment, &chev2.Deployment{
+			// a LimitRange ensures the default CPU limit is not trimmed
+			cheCtx := test.NewCheContextBuilder().WithObjects(
+				&corev1.LimitRange{
+					ObjectMeta: metav1.ObjectMeta{
+						Name:      "test",
+						Namespace: "eclipse-che",
+					},
+				},
+			).Build()
+
+			Expect(Deployment.Customize(cheCtx, deployment, &chev2.Deployment{
 				Containers: []chev2.Container{{Name: "test"}},
-			})
+			}, 0, 0)).To(Succeed())
 
 			Expect(deployment.Spec.Template.Spec.Containers[0].Resources.Requests.Cpu().String()).To(Equal("1"))
 			Expect(deployment.Spec.Template.Spec.Containers[0].Resources.Requests.Memory().String()).To(Equal("100Mi"))
@@ -132,12 +152,16 @@ var _ = Describe("Deployment", func() {
 		})
 
 		It("should apply env variable overrides", func() {
+			test.StartOn(infrastructure.Kubernetes)
+
 			deployment.Spec.Template.Spec.Containers[0].Env = []corev1.EnvVar{
 				{Name: "env_1", Value: "value_1"},
 				{Name: "env_3", Value: "value_3"},
 			}
 
-			Deployment.ApplyOverrides(deployment, &chev2.Deployment{
+			cheCtx := test.NewCheContextBuilder().Build()
+
+			Expect(Deployment.Customize(cheCtx, deployment, &chev2.Deployment{
 				Containers: []chev2.Container{
 					{
 						Name: "test",
@@ -147,7 +171,7 @@ var _ = Describe("Deployment", func() {
 						},
 					},
 				},
-			})
+			}, 0, 0)).To(Succeed())
 
 			Expect(deployment.Spec.Template.Spec.Containers[0].Env).To(Equal([]corev1.EnvVar{
 				{Name: "env_1", Value: "value_2"},
@@ -157,37 +181,45 @@ var _ = Describe("Deployment", func() {
 		})
 
 		It("should apply ImagePullPolicy set explicitly", func() {
+			test.StartOn(infrastructure.Kubernetes)
+
 			deployment.Spec.Template.Spec.Containers[0].Image = "test/test:test"
 			deployment.Spec.Template.Spec.Containers[0].ImagePullPolicy = corev1.PullIfNotPresent
 
-			Deployment.ApplyOverrides(deployment, &chev2.Deployment{
+			cheCtx := test.NewCheContextBuilder().Build()
+
+			Expect(Deployment.Customize(cheCtx, deployment, &chev2.Deployment{
 				Containers: []chev2.Container{
 					{
 						Name:            "test",
 						ImagePullPolicy: corev1.PullNever,
 					},
 				},
-			})
+			}, 0, 0)).To(Succeed())
 
 			Expect(deployment.Spec.Template.Spec.Containers[0].ImagePullPolicy).To(Equal(corev1.PullNever))
 		})
 
 		It("should update ImagePullPolicy to Always for next tag", func() {
+			test.StartOn(infrastructure.Kubernetes)
+
 			deployment.Spec.Template.Spec.Containers[0].Image = "test/test:test"
 
-			Deployment.ApplyOverrides(deployment, &chev2.Deployment{
+			cheCtx := test.NewCheContextBuilder().Build()
+
+			Expect(Deployment.Customize(cheCtx, deployment, &chev2.Deployment{
 				Containers: []chev2.Container{
 					{
 						Image: "test/test:next",
 					},
 				},
-			})
+			}, 0, 0)).To(Succeed())
 
 			Expect(deployment.Spec.Template.Spec.Containers[0].ImagePullPolicy).To(Equal(corev1.PullAlways))
 		})
 
 		It("should apply node selector", func() {
-			Deployment.ApplyOverrides(deployment, &chev2.Deployment{
+			Deployment.applyOverrides(deployment, &chev2.Deployment{
 				NodeSelector: map[string]string{
 					"a": "b",
 					"c": "d",
@@ -216,7 +248,7 @@ var _ = Describe("Deployment", func() {
 				},
 			}
 
-			Deployment.ApplyOverrides(deployment, &chev2.Deployment{Tolerations: tolerations})
+			Deployment.applyOverrides(deployment, &chev2.Deployment{Tolerations: tolerations})
 			Expect(deployment.Spec.Template.Spec.Tolerations).To(Equal(tolerations))
 		})
 
@@ -227,7 +259,7 @@ var _ = Describe("Deployment", func() {
 				}},
 			}
 
-			Deployment.ApplyOverrides(deployment, &chev2.Deployment{
+			Deployment.applyOverrides(deployment, &chev2.Deployment{
 				Volumes: []corev1.Volume{
 					{Name: "custom", VolumeSource: corev1.VolumeSource{
 						ConfigMap: &corev1.ConfigMapVolumeSource{
@@ -251,7 +283,7 @@ var _ = Describe("Deployment", func() {
 				}},
 			}
 
-			Deployment.ApplyOverrides(deployment, &chev2.Deployment{
+			Deployment.applyOverrides(deployment, &chev2.Deployment{
 				Volumes: []corev1.Volume{
 					{Name: "shared", VolumeSource: corev1.VolumeSource{
 						ConfigMap: &corev1.ConfigMapVolumeSource{
@@ -271,7 +303,7 @@ var _ = Describe("Deployment", func() {
 			It("should apply runAsUser and fsGroup on Kubernetes", func() {
 				infrastructure.InitializeForTesting(infrastructure.Kubernetes)
 
-				Deployment.ApplyOverrides(deployment, &chev2.Deployment{
+				Deployment.applyOverrides(deployment, &chev2.Deployment{
 					SecurityContext: &chev2.PodSecurityContext{
 						RunAsUser: new(int64(1001)),
 						FsGroup:   new(int64(1001)),
@@ -285,7 +317,7 @@ var _ = Describe("Deployment", func() {
 			It("should not apply pod security context on OpenShift", func() {
 				infrastructure.InitializeForTesting(infrastructure.OpenShiftV4)
 
-				Deployment.ApplyOverrides(deployment, &chev2.Deployment{
+				Deployment.applyOverrides(deployment, &chev2.Deployment{
 					SecurityContext: &chev2.PodSecurityContext{
 						RunAsUser: new(int64(1001)),
 						FsGroup:   new(int64(1001)),
@@ -297,17 +329,96 @@ var _ = Describe("Deployment", func() {
 		})
 	})
 
-	Describe("TrimCPULimitIfNoLimitRange", func() {
-		It("should remove CPU limits when no LimitRange exists", func() {
+	Describe("Customize", func() {
+		var deployment *appsv1.Deployment
+
+		BeforeEach(func() {
+			deployment = newDeployment("test", corev1.Container{Name: "test"})
+		})
+
+		It("should ensure security standards on Kubernetes when overrides are nil", func() {
 			test.StartOn(infrastructure.Kubernetes)
 
 			cheCtx := test.NewCheContextBuilder().Build()
-			deployment := newDeployment("test",
+
+			Expect(Deployment.Customize(cheCtx, deployment, nil, 1724, 1725)).To(Succeed())
+
+			pod := deployment.Spec.Template.Spec
+			Expect(pod.SecurityContext.RunAsUser).To(Equal(new(int64(1724))))
+			Expect(pod.SecurityContext.FSGroup).To(Equal(new(int64(1725))))
+
+			securityContext := pod.Containers[0].SecurityContext
+			Expect(securityContext.AllowPrivilegeEscalation).To(Equal(new(false)))
+			Expect(securityContext.RunAsNonRoot).To(Equal(new(true)))
+			Expect(securityContext.Capabilities).To(Equal(&corev1.Capabilities{Drop: []corev1.Capability{"ALL"}}))
+		})
+
+		It("should ensure security standards on OpenShift when overrides are nil", func() {
+			test.StartOn(infrastructure.OpenShiftV4)
+
+			cheCtx := test.NewCheContextBuilder().Build()
+
+			Expect(Deployment.Customize(cheCtx, deployment, nil, 1724, 1724)).To(Succeed())
+
+			pod := deployment.Spec.Template.Spec
+			Expect(pod.SecurityContext.RunAsUser).To(BeNil())
+			Expect(pod.SecurityContext.FSGroup).To(BeNil())
+			Expect(pod.SecurityContext.SeccompProfile.Type).To(Equal(corev1.SeccompProfileTypeRuntimeDefault))
+			Expect(pod.Containers[0].SecurityContext.AllowPrivilegeEscalation).To(Equal(new(false)))
+		})
+
+		It("should keep pod security context overrides on Kubernetes", func() {
+			test.StartOn(infrastructure.Kubernetes)
+
+			cheCtx := test.NewCheContextBuilder().Build()
+
+			Expect(Deployment.Customize(cheCtx, deployment, &chev2.Deployment{
+				SecurityContext: &chev2.PodSecurityContext{
+					RunAsUser: new(int64(2000)),
+					FsGroup:   new(int64(3000)),
+				},
+			}, 1724, 1724)).To(Succeed())
+
+			Expect(deployment.Spec.Template.Spec.SecurityContext.RunAsUser).To(Equal(new(int64(2000))))
+			Expect(deployment.Spec.Template.Spec.SecurityContext.FSGroup).To(Equal(new(int64(3000))))
+		})
+
+		It("should keep container security context overrides", func() {
+			test.StartOn(infrastructure.Kubernetes)
+
+			cheCtx := test.NewCheContextBuilder().Build()
+
+			Expect(Deployment.Customize(cheCtx, deployment, &chev2.Deployment{
+				Containers: []chev2.Container{
+					{
+						Name: "test",
+						SecurityContext: &corev1.SecurityContext{
+							AllowPrivilegeEscalation: new(true),
+							Capabilities: &corev1.Capabilities{
+								Add: []corev1.Capability{"SYS_ADMIN"},
+							},
+						},
+					},
+				},
+			}, 1724, 1724)).To(Succeed())
+
+			securityContext := deployment.Spec.Template.Spec.Containers[0].SecurityContext
+			Expect(securityContext.AllowPrivilegeEscalation).To(Equal(new(true)))
+			Expect(securityContext.Capabilities).To(Equal(&corev1.Capabilities{Add: []corev1.Capability{"SYS_ADMIN"}}))
+			// not overridden, so the security standard is kept
+			Expect(securityContext.RunAsNonRoot).To(Equal(new(true)))
+		})
+
+		It("should trim CPU limit and apply CPU limit override when no LimitRange exists", func() {
+			test.StartOn(infrastructure.Kubernetes)
+
+			deployment = newDeployment("test",
 				corev1.Container{
-					Name: "test",
+					Name: "server",
 					Resources: corev1.ResourceRequirements{
 						Limits: corev1.ResourceList{
-							corev1.ResourceCPU: resource.MustParse("250m"),
+							corev1.ResourceCPU:    resource.MustParse("1"),
+							corev1.ResourceMemory: resource.MustParse("1Gi"),
 						},
 					},
 				},
@@ -321,36 +432,43 @@ var _ = Describe("Deployment", func() {
 				},
 			)
 
-			Expect(Deployment.TrimCPULimitIfNoLimitRange(cheCtx, deployment)).To(Succeed())
-			Expect(deployment.Spec.Template.Spec.Containers[0].Resources.Limits).ToNot(HaveKey(corev1.ResourceCPU))
-			Expect(deployment.Spec.Template.Spec.Containers[1].Resources.Limits).ToNot(HaveKey(corev1.ResourceCPU))
-		})
+			cheCtx := test.NewCheContextBuilder().Build()
 
-		It("should keep CPU limits when LimitRange exists", func() {
-			test.StartOn(infrastructure.Kubernetes)
-
-			cheCtx := test.NewCheContextBuilder().WithObjects(
-				&corev1.LimitRange{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:      "test",
-						Namespace: "eclipse-che",
-					},
-				},
-			).Build()
-
-			deployment := newDeployment("test",
-				corev1.Container{
-					Name: "test",
-					Resources: corev1.ResourceRequirements{
-						Limits: corev1.ResourceList{
-							corev1.ResourceCPU: resource.MustParse("250m"),
+			Expect(Deployment.Customize(cheCtx, deployment, &chev2.Deployment{
+				Containers: []chev2.Container{
+					{
+						Name: "gateway",
+						Resources: &chev2.ResourceRequirements{
+							Limits: &chev2.ResourceList{
+								Cpu: new(resource.MustParse("200m")),
+							},
 						},
 					},
 				},
-			)
+			}, 1724, 1724)).To(Succeed())
 
-			Expect(Deployment.TrimCPULimitIfNoLimitRange(cheCtx, deployment)).To(Succeed())
-			Expect(deployment.Spec.Template.Spec.Containers[0].Resources.Limits.Cpu().String()).To(Equal("250m"))
+			containers := deployment.Spec.Template.Spec.Containers
+			Expect(containers[0].Resources.Limits).ToNot(HaveKey(corev1.ResourceCPU))
+			Expect(containers[0].Resources.Limits.Memory().String()).To(Equal("1Gi"))
+			Expect(containers[1].Resources.Limits.Cpu().String()).To(Equal("200m"))
+		})
+
+		It("should apply both container and pod level overrides", func() {
+			test.StartOn(infrastructure.Kubernetes)
+
+			cheCtx := test.NewCheContextBuilder().Build()
+
+			Expect(Deployment.Customize(cheCtx, deployment, &chev2.Deployment{
+				Containers: []chev2.Container{
+					{
+						Image: "custom/image:1.0.0",
+					},
+				},
+				NodeSelector: map[string]string{"node": "worker"},
+			}, 1724, 1724)).To(Succeed())
+
+			Expect(deployment.Spec.Template.Spec.Containers[0].Image).To(Equal("custom/image:1.0.0"))
+			Expect(deployment.Spec.Template.Spec.NodeSelector).To(Equal(map[string]string{"node": "worker"}))
 		})
 	})
 
@@ -510,6 +628,64 @@ var _ = Describe("Deployment", func() {
 			}))
 		})
 
+		It("should fail to mount secret as file without mount path", func() {
+			test.StartOn(infrastructure.Kubernetes)
+
+			deployment := newDeployment("che")
+			cheCtx := test.NewCheContextBuilder().WithObjects(
+				&corev1.Secret{
+					ObjectMeta: metav1.ObjectMeta{
+						Name:      "test-volume",
+						Namespace: "eclipse-che",
+						Labels: map[string]string{
+							constants.KubernetesPartOfLabelKey:    constants.CheEclipseOrg,
+							constants.KubernetesComponentLabelKey: "che-secret",
+						},
+						Annotations: map[string]string{
+							constants.CheEclipseOrgMountAs: "file",
+						},
+					},
+					Data: map[string][]byte{
+						"key": []byte("key-data"),
+					},
+				},
+			).Build()
+
+			err := Deployment.mountSecrets(cheCtx, deployment)
+			Expect(err).To(MatchError(ContainSubstring("Secret eclipse-che/test-volume")))
+			Expect(err).To(MatchError(ContainSubstring(constants.CheEclipseOrgMountPath)))
+			Expect(deployment.Spec.Template.Spec.Volumes).To(BeEmpty())
+			Expect(deployment.Spec.Template.Spec.Containers[0].VolumeMounts).To(BeEmpty())
+		})
+
+		It("should fail to mount secret without mount-as annotation", func() {
+			test.StartOn(infrastructure.Kubernetes)
+
+			deployment := newDeployment("che")
+			cheCtx := test.NewCheContextBuilder().WithObjects(
+				&corev1.Secret{
+					ObjectMeta: metav1.ObjectMeta{
+						Name:      "test-volume",
+						Namespace: "eclipse-che",
+						Labels: map[string]string{
+							constants.KubernetesPartOfLabelKey:    constants.CheEclipseOrg,
+							constants.KubernetesComponentLabelKey: "che-secret",
+						},
+					},
+					Data: map[string][]byte{
+						"key": []byte("key-data"),
+					},
+				},
+			).Build()
+
+			err := Deployment.mountSecrets(cheCtx, deployment)
+			Expect(err).To(MatchError(ContainSubstring("Secret eclipse-che/test-volume")))
+			Expect(err).To(MatchError(ContainSubstring("unknown mount type")))
+			Expect(deployment.Spec.Template.Spec.Volumes).To(BeEmpty())
+			Expect(deployment.Spec.Template.Spec.Containers[0].Env).To(BeEmpty())
+			Expect(deployment.Spec.Template.Spec.Containers[0].VolumeMounts).To(BeEmpty())
+		})
+
 		It("should mount secret as subpath", func() {
 			test.StartOn(infrastructure.Kubernetes)
 
@@ -548,6 +724,36 @@ var _ = Describe("Deployment", func() {
 					SubPath:   "key",
 				},
 			}))
+		})
+
+		It("should fail to mount secret as subpath without mount path", func() {
+			test.StartOn(infrastructure.Kubernetes)
+
+			deployment := newDeployment("che")
+			cheCtx := test.NewCheContextBuilder().WithObjects(
+				&corev1.Secret{
+					ObjectMeta: metav1.ObjectMeta{
+						Name:      "test-volume",
+						Namespace: "eclipse-che",
+						Labels: map[string]string{
+							constants.KubernetesPartOfLabelKey:    constants.CheEclipseOrg,
+							constants.KubernetesComponentLabelKey: "che-secret",
+						},
+						Annotations: map[string]string{
+							constants.CheEclipseOrgMountAs: "subpath",
+						},
+					},
+					Data: map[string][]byte{
+						"key": []byte("key-data"),
+					},
+				},
+			).Build()
+
+			err := Deployment.mountSecrets(cheCtx, deployment)
+			Expect(err).To(MatchError(ContainSubstring("Secret eclipse-che/test-volume")))
+			Expect(err).To(MatchError(ContainSubstring(constants.CheEclipseOrgMountPath)))
+			Expect(deployment.Spec.Template.Spec.Volumes).To(BeEmpty())
+			Expect(deployment.Spec.Template.Spec.Containers[0].VolumeMounts).To(BeEmpty())
 		})
 
 		It("should mount secret as env variable", func() {
@@ -772,6 +978,36 @@ var _ = Describe("Deployment", func() {
 			}))
 		})
 
+		It("should fail to mount configmap as file without mount path", func() {
+			test.StartOn(infrastructure.Kubernetes)
+
+			deployment := newDeployment("che")
+			cheCtx := test.NewCheContextBuilder().WithObjects(
+				&corev1.ConfigMap{
+					ObjectMeta: metav1.ObjectMeta{
+						Name:      "test-volume",
+						Namespace: "eclipse-che",
+						Labels: map[string]string{
+							constants.KubernetesPartOfLabelKey:    constants.CheEclipseOrg,
+							constants.KubernetesComponentLabelKey: "che-configmap",
+						},
+						Annotations: map[string]string{
+							constants.CheEclipseOrgMountAs: "file",
+						},
+					},
+					Data: map[string]string{
+						"key": "key-data",
+					},
+				},
+			).Build()
+
+			err := Deployment.mountConfigMaps(cheCtx, deployment)
+			Expect(err).To(MatchError(ContainSubstring("ConfigMap eclipse-che/test-volume")))
+			Expect(err).To(MatchError(ContainSubstring(constants.CheEclipseOrgMountPath)))
+			Expect(deployment.Spec.Template.Spec.Volumes).To(BeEmpty())
+			Expect(deployment.Spec.Template.Spec.Containers[0].VolumeMounts).To(BeEmpty())
+		})
+
 		It("should mount configmap as subpath", func() {
 			test.StartOn(infrastructure.Kubernetes)
 
@@ -810,6 +1046,36 @@ var _ = Describe("Deployment", func() {
 					SubPath:   "key",
 				},
 			}))
+		})
+
+		It("should fail to mount configmap as subpath without mount path", func() {
+			test.StartOn(infrastructure.Kubernetes)
+
+			deployment := newDeployment("che")
+			cheCtx := test.NewCheContextBuilder().WithObjects(
+				&corev1.ConfigMap{
+					ObjectMeta: metav1.ObjectMeta{
+						Name:      "test-volume",
+						Namespace: "eclipse-che",
+						Labels: map[string]string{
+							constants.KubernetesPartOfLabelKey:    constants.CheEclipseOrg,
+							constants.KubernetesComponentLabelKey: "che-configmap",
+						},
+						Annotations: map[string]string{
+							constants.CheEclipseOrgMountAs: "subpath",
+						},
+					},
+					Data: map[string]string{
+						"key": "key-data",
+					},
+				},
+			).Build()
+
+			err := Deployment.mountConfigMaps(cheCtx, deployment)
+			Expect(err).To(MatchError(ContainSubstring("ConfigMap eclipse-che/test-volume")))
+			Expect(err).To(MatchError(ContainSubstring(constants.CheEclipseOrgMountPath)))
+			Expect(deployment.Spec.Template.Spec.Volumes).To(BeEmpty())
+			Expect(deployment.Spec.Template.Spec.Containers[0].VolumeMounts).To(BeEmpty())
 		})
 
 		It("should mount configmap as env variable", func() {

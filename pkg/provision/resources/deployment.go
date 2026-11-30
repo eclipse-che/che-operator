@@ -32,6 +32,7 @@ import (
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
+	"k8s.io/utils/ptr"
 )
 
 var Deployment = &deploymentHandler{
@@ -114,27 +115,36 @@ func (d *deploymentHandler) Delete(cheCtx *chetypes.CheContext, name string, nam
 	return syncher.Delete(cheCtx, name, namespace, &appsv1.Deployment{})
 }
 
-func (d *deploymentHandler) ApplyOverrides(deployment *appsv1.Deployment, overrides *chev2.Deployment) {
-	if overrides == nil {
-		return
+// Customize enforces pod security standards with the given UID/GID, trims CPU limits when the
+// namespace has no LimitRange, then applies user overrides from the CheCluster CR, which take
+// precedence over the security standards.
+func (d *deploymentHandler) Customize(
+	cheCtx *chetypes.CheContext,
+	deployment *appsv1.Deployment,
+	overrides *chev2.Deployment,
+	uid int64,
+	gid int64,
+) error {
+	pod := &deployment.Spec.Template.Spec
+	Pod.EnsureSecurityStandards(pod, uid, gid)
+
+	if err := Container.Customize(
+		cheCtx,
+		deployment.Namespace,
+		pod.Containers,
+		ptr.Deref(overrides, chev2.Deployment{}).Containers,
+	); err != nil {
+		return err
 	}
 
-	if len(overrides.Containers) > 0 {
-		for index := range deployment.Spec.Template.Spec.Containers {
-			container := &deployment.Spec.Template.Spec.Containers[index]
+	d.applyOverrides(deployment, overrides)
 
-			if len(deployment.Spec.Template.Spec.Containers) == 1 {
-				Container.ApplyOverrides(container, &overrides.Containers[0])
-			} else {
-				overrideContainer := utils.Find(
-					overrides.Containers,
-					func(overrideContainer chev2.Container) bool {
-						return overrideContainer.Name == container.Name
-					})
+	return nil
+}
 
-				Container.ApplyOverrides(container, overrideContainer)
-			}
-		}
+func (d *deploymentHandler) applyOverrides(deployment *appsv1.Deployment, overrides *chev2.Deployment) {
+	if overrides == nil {
+		return
 	}
 
 	if len(overrides.NodeSelector) > 0 {
@@ -176,24 +186,6 @@ func (d *deploymentHandler) ApplyOverrides(deployment *appsv1.Deployment, overri
 	}
 }
 
-// trimCPULimitIfNoLimitRange removes the CPU limit of every container when the namespace
-// has no LimitRange. It must be called before ApplyOverrides, so that a CPU limit overridden
-// by the user is set afterwards and survives the trim.
-// See details at https://github.com/eclipse/che/issues/22198
-func (d *deploymentHandler) TrimCPULimitIfNoLimitRange(cheCtx *chetypes.CheContext, deployment *appsv1.Deployment) error {
-	limitRanges, err := LimitRange.List(cheCtx, deployment.Namespace)
-	if err != nil {
-		return err
-	} else if len(limitRanges) == 0 {
-		for index := range deployment.Spec.Template.Spec.Containers {
-			container := &deployment.Spec.Template.Spec.Containers[index]
-			delete(container.Resources.Limits, corev1.ResourceCPU)
-		}
-	}
-
-	return nil
-}
-
 // mountSecrets mounts Secrets labeled for this deployment:
 // - app.kubernetes.io/part-of=che.eclipse.org
 // - app.kubernetes.io/component=<DEPLOYMENT-NAME>-secret
@@ -218,7 +210,9 @@ func (d *deploymentHandler) mountSecrets(cheCtx *chetypes.CheContext, deployment
 
 	pod := &deployment.Spec.Template.Spec
 	for _, secret := range secrets {
-		d.mountResource(pod, fromSecret(&secret))
+		if err := d.mountResource(pod, fromSecret(&secret)); err != nil {
+			return err
+		}
 	}
 
 	return nil
@@ -248,24 +242,37 @@ func (d *deploymentHandler) mountConfigMaps(cheCtx *chetypes.CheContext, deploym
 
 	pod := &deployment.Spec.Template.Spec
 	for _, configMap := range configMaps {
-		d.mountResource(pod, fromConfigMap(&configMap))
+		if err := d.mountResource(pod, fromConfigMap(&configMap)); err != nil {
+			return err
+		}
 	}
 
 	return nil
 }
 
-func (d *deploymentHandler) mountResource(podSpec *corev1.PodSpec, resource mountable) {
-	switch resource.annotations[constants.CheEclipseOrgMountAs] {
+func (d *deploymentHandler) mountResource(podSpec *corev1.PodSpec, resource mountable) error {
+	mountAs := resource.annotations[constants.CheEclipseOrgMountAs]
+	switch mountAs {
 	case "file":
-		d.mountAsFile(podSpec, resource)
+		return d.mountAsFile(podSpec, resource)
 	case "subpath":
-		d.mountAsSubPath(podSpec, resource)
+		return d.mountAsSubPath(podSpec, resource)
 	case "env":
-		d.mountAsEnv(podSpec, resource)
+		return d.mountAsEnv(podSpec, resource)
+	default:
+		return fmt.Errorf("failed to mount %s %s/%s: unknown mount type %q", resource.kind, resource.namespace, resource.name, mountAs)
 	}
 }
 
-func (d *deploymentHandler) mountAsFile(podSpec *corev1.PodSpec, resource mountable) {
+// mountAsFile mounts the whole resource as a directory at the path set by the
+// 'che.eclipse.org/mount-path' annotation, which is required: an empty mount path
+// would be rejected by the API server without naming the offending resource.
+func (d *deploymentHandler) mountAsFile(podSpec *corev1.PodSpec, resource mountable) error {
+	mountPath := resource.annotations[constants.CheEclipseOrgMountPath]
+	if mountPath == "" {
+		return fmt.Errorf("failed to mount %s %s/%s: annotation %s is required", resource.kind, resource.namespace, resource.name, constants.CheEclipseOrgMountPath)
+	}
+
 	podSpec.Volumes = append(
 		podSpec.Volumes,
 		corev1.Volume{
@@ -278,12 +285,22 @@ func (d *deploymentHandler) mountAsFile(podSpec *corev1.PodSpec, resource mounta
 		podSpec.Containers[0].VolumeMounts,
 		corev1.VolumeMount{
 			Name:      resource.name,
-			MountPath: resource.annotations[constants.CheEclipseOrgMountPath],
+			MountPath: mountPath,
 		},
 	)
+
+	return nil
 }
 
-func (d *deploymentHandler) mountAsSubPath(podSpec *corev1.PodSpec, resource mountable) {
+// mountAsSubPath mounts every key of the resource as a separate file under the directory
+// set by the 'che.eclipse.org/mount-path' annotation, which is required: without it
+// the files would land in the container's root directory.
+func (d *deploymentHandler) mountAsSubPath(podSpec *corev1.PodSpec, resource mountable) error {
+	mountPath := resource.annotations[constants.CheEclipseOrgMountPath]
+	if mountPath == "" {
+		return fmt.Errorf("failed to mount %s %s/%s: annotation %s is required", resource.kind, resource.namespace, resource.name, constants.CheEclipseOrgMountPath)
+	}
+
 	podSpec.Volumes = append(
 		podSpec.Volumes,
 		corev1.Volume{
@@ -303,9 +320,11 @@ func (d *deploymentHandler) mountAsSubPath(podSpec *corev1.PodSpec, resource mou
 			},
 		)
 	}
+
+	return nil
 }
 
-func (d *deploymentHandler) mountAsEnv(podSpec *corev1.PodSpec, resource mountable) {
+func (d *deploymentHandler) mountAsEnv(podSpec *corev1.PodSpec, resource mountable) error {
 	for _, key := range resource.dataKeys {
 		podSpec.Containers[0].Env = append(
 			podSpec.Containers[0].Env,
@@ -315,6 +334,8 @@ func (d *deploymentHandler) mountAsEnv(podSpec *corev1.PodSpec, resource mountab
 			},
 		)
 	}
+
+	return nil
 }
 
 // mountable adapts a Secret or a ConfigMap for mounting into a pod,

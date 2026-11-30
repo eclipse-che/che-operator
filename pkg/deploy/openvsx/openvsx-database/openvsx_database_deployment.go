@@ -15,6 +15,7 @@ package openvsx_database
 import (
 	"fmt"
 
+	chev2 "github.com/eclipse-che/che-operator/api/v2"
 	"github.com/eclipse-che/che-operator/pkg/common/chetypes"
 	"github.com/eclipse-che/che-operator/pkg/common/constants"
 	defaults "github.com/eclipse-che/che-operator/pkg/common/operator-defaults"
@@ -154,16 +155,14 @@ func getDeploymentSpec(cheCtx *chetypes.CheContext) (*appsv1.Deployment, error) 
 		},
 	}
 
-	if err := resources.Deployment.TrimCPULimitIfNoLimitRange(cheCtx, deployment); err != nil {
-		return nil, err
+	var overrides *chev2.Deployment
+	if database := cheCtx.CheCluster.Spec.Components.OpenVSXRegistry.Database; database != nil {
+		overrides = database.Deployment
 	}
 
 	// `26` is a default user and group id in the container file
-	pod := &deployment.Spec.Template.Spec
-	resources.Pod.EnsureSecurityStandards(pod, int64(26), int64(26))
-
-	if database := cheCtx.CheCluster.Spec.Components.OpenVSXRegistry.Database; database != nil {
-		resources.Deployment.ApplyOverrides(deployment, database.Deployment)
+	if err := resources.Deployment.Customize(cheCtx, deployment, overrides, int64(26), int64(26)); err != nil {
+		return nil, err
 	}
 
 	return deployment, nil

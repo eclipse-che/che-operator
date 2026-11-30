@@ -25,7 +25,30 @@ var Container = &containerHandler{}
 
 type containerHandler struct{}
 
-func (h *containerHandler) ApplyOverrides(container *corev1.Container, overrides *chev2.Container) {
+// Customize trims CPU limits when the namespace has no LimitRange, then applies user overrides
+// from the CheCluster CR to the containers in place.
+func (h *containerHandler) Customize(
+	cheCtx *chetypes.CheContext,
+	namespace string,
+	containers []corev1.Container,
+	overrides []chev2.Container,
+) error {
+	if err := h.trimCPULimit(cheCtx, namespace, containers, overrides); err != nil {
+		return err
+	}
+
+	h.applyOverrides(containers, overrides)
+
+	return nil
+}
+
+func (h *containerHandler) applyOverrides(containers []corev1.Container, overrides []chev2.Container) {
+	for index := range containers {
+		h.applyContainerOverrides(&containers[index], h.findOverrideForContainer(containers[index], overrides, containers))
+	}
+}
+
+func (h *containerHandler) applyContainerOverrides(container *corev1.Container, overrides *chev2.Container) {
 	if overrides == nil {
 		return
 	}
@@ -66,19 +89,66 @@ func (h *containerHandler) ApplyOverrides(container *corev1.Container, overrides
 	}
 }
 
-// TrimCPULimitIfNoLimitRange removes the CPU limit of every container when the namespace
-// LimitRange. It must be called before ApplyOverrides, so that a CPU limit overridden
-// by the user is set afterwards and survives the trim.
+// trimCPULimit removes the CPU limit from containers when the namespace has no LimitRange,
+// unless the user overrides that container's CPU limit.
 // See details at https://github.com/eclipse/che/issues/22198
-func (h *containerHandler) TrimCPULimitIfNoLimitRange(cheCtx *chetypes.CheContext, namespace string, container *corev1.Container) error {
+func (h *containerHandler) trimCPULimit(
+	cheCtx *chetypes.CheContext,
+	namespace string,
+	containers []corev1.Container,
+	overrides []chev2.Container,
+) error {
+	var toTrim []*corev1.Container
+
+	for index := range containers {
+		container := &containers[index]
+		if _, ok := container.Resources.Limits[corev1.ResourceCPU]; !ok {
+			continue
+		}
+
+		override := h.findOverrideForContainer(containers[index], overrides, containers)
+		if override != nil &&
+			override.Resources != nil &&
+			override.Resources.Limits != nil &&
+			override.Resources.Limits.Cpu != nil {
+			continue
+		}
+
+		toTrim = append(toTrim, container)
+	}
+
+	if len(toTrim) == 0 {
+		return nil
+	}
+
 	limitRanges, err := LimitRange.List(cheCtx, namespace)
 	if err != nil {
 		return err
-	} else if len(limitRanges) == 0 {
-		delete(container.Resources.Limits, corev1.ResourceCPU)
+	}
+
+	if len(limitRanges) == 0 {
+		for _, container := range toTrim {
+			delete(container.Resources.Limits, corev1.ResourceCPU)
+		}
 	}
 
 	return nil
+}
+
+func (h *containerHandler) findOverrideForContainer(
+	container corev1.Container,
+	overrides []chev2.Container,
+	allContainers []corev1.Container,
+) *chev2.Container {
+	if len(overrides) == 0 {
+		return nil
+	}
+
+	if len(allContainers) == 1 {
+		return &overrides[0]
+	}
+
+	return utils.Find(overrides, func(o chev2.Container) bool { return o.Name == container.Name })
 }
 
 // applyResourcesOverrides merges the overridden memory and CPU values into the container

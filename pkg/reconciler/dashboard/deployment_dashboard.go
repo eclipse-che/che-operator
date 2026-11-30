@@ -154,15 +154,15 @@ func (r *DashboardReconciler) getDashboardDeploymentSpec(cheCtx *chetypes.CheCon
 		},
 	}
 
-	if err := resources.Deployment.TrimCPULimitIfNoLimitRange(cheCtx, deployment); err != nil {
+	if err := resources.Deployment.Customize(
+		cheCtx,
+		deployment,
+		cheCtx.CheCluster.Spec.Components.Dashboard.Deployment,
+		constants.DefaultSecurityContextRunAsUser,
+		constants.DefaultSecurityContextFsGroup,
+	); err != nil {
 		return nil, err
 	}
-
-	pod := &deployment.Spec.Template.Spec
-	resources.Pod.EnsureSecurityStandards(pod, constants.DefaultSecurityContextRunAsUser, constants.DefaultSecurityContextFsGroup)
-
-	overrides := cheCtx.CheCluster.Spec.Components.Dashboard.Deployment
-	resources.Deployment.ApplyOverrides(deployment, overrides)
 
 	return deployment, nil
 }

@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"strconv"
 
+	chev2 "github.com/eclipse-che/che-operator/api/v2"
 	"github.com/eclipse-che/che-operator/pkg/common/chetypes"
 	"github.com/eclipse-che/che-operator/pkg/common/constants"
 	defaults "github.com/eclipse-che/che-operator/pkg/common/operator-defaults"
@@ -234,15 +235,19 @@ func (r *OpenVSXServerReconciler) getDeploymentSpec(cheCtx *chetypes.CheContext)
 		},
 	}
 
-	if err := resources.Deployment.TrimCPULimitIfNoLimitRange(cheCtx, deployment); err != nil {
-		return nil, err
+	var overrides *chev2.Deployment
+	if server := cheCtx.CheCluster.Spec.Components.OpenVSXRegistry.Server; server != nil {
+		overrides = server.Deployment
 	}
 
-	pod := &deployment.Spec.Template.Spec
-	resources.Pod.EnsureSecurityStandards(pod, constants.DefaultSecurityContextRunAsUser, constants.DefaultSecurityContextFsGroup)
-
-	if server := cheCtx.CheCluster.Spec.Components.OpenVSXRegistry.Server; server != nil {
-		resources.Deployment.ApplyOverrides(deployment, server.Deployment)
+	if err := resources.Deployment.Customize(
+		cheCtx,
+		deployment,
+		overrides,
+		constants.DefaultSecurityContextRunAsUser,
+		constants.DefaultSecurityContextFsGroup,
+	); err != nil {
+		return nil, err
 	}
 
 	return deployment, nil

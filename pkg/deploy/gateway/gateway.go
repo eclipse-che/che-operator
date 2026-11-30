@@ -507,15 +507,15 @@ func getGatewayDeploymentSpec(cheCtx *chetypes.CheContext) (*appsv1.Deployment, 
 		},
 	}
 
-	if err := resources.Deployment.TrimCPULimitIfNoLimitRange(cheCtx, deployment); err != nil {
+	if err := resources.Deployment.Customize(
+		cheCtx,
+		deployment,
+		cheCtx.CheCluster.Spec.Networking.Auth.Gateway.Deployment,
+		constants.DefaultSecurityContextRunAsUser,
+		constants.DefaultSecurityContextFsGroup,
+	); err != nil {
 		return nil, err
 	}
-
-	pod := &deployment.Spec.Template.Spec
-	resources.Pod.EnsureSecurityStandards(pod, constants.DefaultSecurityContextRunAsUser, constants.DefaultSecurityContextFsGroup)
-
-	overrides := cheCtx.CheCluster.Spec.Networking.Auth.Gateway.Deployment
-	resources.Deployment.ApplyOverrides(deployment, overrides)
 
 	return deployment, nil
 }

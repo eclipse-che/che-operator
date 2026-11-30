@@ -108,7 +108,6 @@ func TestGetSecrets(t *testing.T) {
 	}
 }
 
-
 func getRuntimeSecrets() []client.Object {
 	return []client.Object{
 		&corev1.Secret{

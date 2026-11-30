@@ -182,14 +182,22 @@ func (c *CheRoutingSolver) provisionPodAdditions(
 		},
 	}
 
-	if err := resources.Container.TrimCPULimitIfNoLimitRange(cheCtx, routing.GetNamespace(), gatewayContainer); err != nil {
+	var overrides []chev2.Container
+	if containerOverride := cheCtx.CheCluster.Spec.DevEnvironments.GatewayContainer; containerOverride != nil {
+		overrides = append(overrides, *containerOverride)
+	}
+
+	containers := []corev1.Container{*gatewayContainer}
+	if err := resources.Container.Customize(
+		cheCtx,
+		routing.GetNamespace(),
+		containers,
+		overrides,
+	); err != nil {
 		return err
 	}
 
-	overrides := cheCtx.CheCluster.Spec.DevEnvironments.GatewayContainer
-	resources.Container.ApplyOverrides(gatewayContainer, overrides)
-
-	objs.PodAdditions.Containers = append(objs.PodAdditions.Containers, *gatewayContainer)
+	objs.PodAdditions.Containers = append(objs.PodAdditions.Containers, containers...)
 
 	gatewayCMName := dwdefaults.GetGatewayWorkspaceConfigMapName(routing.Spec.DevWorkspaceId)
 	volume := corev1.Volume{

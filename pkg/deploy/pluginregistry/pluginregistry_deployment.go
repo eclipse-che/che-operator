@@ -62,15 +62,17 @@ func (p *PluginRegistryReconciler) getPluginRegistryDeploymentSpec(cheCtx *chety
 		deployment.Spec.Template.Spec.Containers[0].LivenessProbe.FailureThreshold = 30
 	}
 
-	if err := resources.Deployment.TrimCPULimitIfNoLimitRange(cheCtx, deployment); err != nil {
+	overrides := cheCtx.CheCluster.Spec.Components.PluginRegistry.Deployment
+	err := resources.Deployment.Customize(
+		cheCtx,
+		deployment,
+		overrides,
+		constants.DefaultSecurityContextRunAsUser,
+		constants.DefaultSecurityContextFsGroup,
+	)
+	if err != nil {
 		return nil, err
 	}
-
-	pod := &deployment.Spec.Template.Spec
-	resources.Pod.EnsureSecurityStandards(pod, constants.DefaultSecurityContextRunAsUser, constants.DefaultSecurityContextFsGroup)
-
-	overrides := cheCtx.CheCluster.Spec.Components.PluginRegistry.Deployment
-	resources.Deployment.ApplyOverrides(deployment, overrides)
 
 	return deployment, nil
 }
