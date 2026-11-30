@@ -48,7 +48,7 @@ metadata:
     categories: Developer Tools
     certified: "false"
     containerImage: quay.io/eclipse/che-operator:next
-    createdAt: "2026-11-24T09:07:09Z"
+    createdAt: "2026-11-30T08:06:53Z"
     description: A Kube-native development solution that delivers portable and collaborative
       developer workspaces.
     features.operators.openshift.io/cnf: "false"
@@ -72,7 +72,7 @@ metadata:
     operatorframework.io/arch.ppc64le: supported
     operatorframework.io/arch.s390x: supported
     operatorframework.io/os.linux: supported
-  name: eclipse-che.v7.126.0-1113.next
+  name: eclipse-che.v7.126.0-1114.next
   namespace: placeholder
 spec:
   apiservicedefinitions: {}
@@ -769,8 +769,6 @@ spec:
                         value: quay.io/oauth2-proxy/oauth2-proxy:v7.15.5
                       - name: RELATED_IMAGE_gateway_authorization_sidecar
                         value: quay.io/brancz/kube-rbac-proxy:v0.22.0
-                      - name: RELATED_IMAGE_gateway_header_sidecar
-                        value: quay.io/che-incubator/header-rewrite-proxy:latest
                       - name: RELATED_IMAGE_openvsx
                         value: quay.io/che-incubator/che-openvsx:v1.4.0
                       - name: RELATED_IMAGE_openvsx_postgres
@@ -942,13 +940,11 @@ spec:
       name: gateway-authentication-sidecar-k8s
     - image: quay.io/brancz/kube-rbac-proxy:v0.22.0
       name: gateway-authorization-sidecar
-    - image: quay.io/che-incubator/header-rewrite-proxy:latest
-      name: gateway-header-sidecar
     - image: quay.io/che-incubator/che-openvsx:v1.4.0
       name: openvsx
     - image: quay.io/sclorg/postgresql-16-c9s:20260319
       name: openvsx-postgres
-  version: 7.126.0-1113.next
+  version: 7.126.0-1114.next
   webhookdefinitions:
     - admissionReviewVersions:
         - v1

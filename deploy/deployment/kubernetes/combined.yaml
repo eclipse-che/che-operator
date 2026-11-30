@@ -31314,8 +31314,6 @@ spec:
           value: quay.io/oauth2-proxy/oauth2-proxy:v7.15.5
         - name: RELATED_IMAGE_gateway_authorization_sidecar
           value: quay.io/brancz/kube-rbac-proxy:v0.22.0
-        - name: RELATED_IMAGE_gateway_header_sidecar
-          value: quay.io/che-incubator/header-rewrite-proxy:latest
         - name: RELATED_IMAGE_openvsx
           value: quay.io/che-incubator/che-openvsx:v1.4.0
         - name: RELATED_IMAGE_openvsx_postgres
