@@ -24,6 +24,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/types"
 )
 
 func TestCookieExpireForOpenShiftOauthProxyConfig(t *testing.T) {
@@ -140,6 +141,7 @@ func TestAccessTokenDefinedForKubernetesOauthProxyConfig(t *testing.T) {
 // reference is preferred — this works in both connected and disconnected OCP environments.
 func TestResolveOpenShiftOAuthProxyImage_InternalRegistry(t *testing.T) {
 	test.StartOn(infrastructure.OpenShiftV4)
+	resetOAuthProxyImageCache()
 
 	internalRegistryBase := "image-registry.openshift-image-registry.svc:5000/openshift/oauth-proxy"
 	digest := "sha256:503de130e594b7864ab9b63b910d313b4e17cdd09ddd59323729fa221ba1b39c"
@@ -168,7 +170,7 @@ func TestResolveOpenShiftOAuthProxyImage_InternalRegistry(t *testing.T) {
 
 	cheCtx := test.NewCheContextBuilder().WithObjects(imageStream).Build()
 
-	resolved := resolveOpenShiftOAuthProxyImage(cheCtx)
+	resolved := resolveOpenShiftOAuthProxyImageFromImageStream(cheCtx)
 	assert.Equal(t, expectedImage, resolved)
 }
 
@@ -177,6 +179,7 @@ func TestResolveOpenShiftOAuthProxyImage_InternalRegistry(t *testing.T) {
 // that would fail to pull in disconnected environments.
 func TestResolveOpenShiftOAuthProxyImage_NoInternalRegistry(t *testing.T) {
 	test.StartOn(infrastructure.OpenShiftV4)
+	resetOAuthProxyImageCache()
 
 	imageStream := &unstructured.Unstructured{}
 	imageStream.SetGroupVersionKind(schema.GroupVersionKind{
@@ -199,7 +202,7 @@ func TestResolveOpenShiftOAuthProxyImage_NoInternalRegistry(t *testing.T) {
 
 	cheCtx := test.NewCheContextBuilder().WithObjects(imageStream).Build()
 
-	resolved := resolveOpenShiftOAuthProxyImage(cheCtx)
+	resolved := resolveOpenShiftOAuthProxyImageFromImageStream(cheCtx)
 	assert.Equal(t, "", resolved)
 }
 
@@ -207,9 +210,67 @@ func TestResolveOpenShiftOAuthProxyImage_NoInternalRegistry(t *testing.T) {
 // is returned when the ImageStream is not present so the caller falls back to the default.
 func TestResolveOpenShiftOAuthProxyImage_ImageStreamAbsent(t *testing.T) {
 	test.StartOn(infrastructure.OpenShiftV4)
+	resetOAuthProxyImageCache()
 
 	cheCtx := test.NewCheContextBuilder().Build()
 
-	resolved := resolveOpenShiftOAuthProxyImage(cheCtx)
+	resolved := resolveOpenShiftOAuthProxyImageFromImageStream(cheCtx)
 	assert.Equal(t, "", resolved)
+}
+
+// TestResolveOpenShiftOAuthProxyImage_Cached verifies that a successful resolution is cached
+// and served without querying the cluster again, and that the cache can be reset.
+func TestResolveOpenShiftOAuthProxyImage_Cached(t *testing.T) {
+	test.StartOn(infrastructure.OpenShiftV4)
+	resetOAuthProxyImageCache()
+
+	internalRegistryBase := "image-registry.openshift-image-registry.svc:5000/openshift/oauth-proxy"
+	digest := "sha256:503de130e594b7864ab9b63b910d313b4e17cdd09ddd59323729fa221ba1b39c"
+	expectedImage := internalRegistryBase + "@" + digest
+
+	imageStream := &unstructured.Unstructured{}
+	imageStream.SetGroupVersionKind(schema.GroupVersionKind{
+		Group:   "image.openshift.io",
+		Version: "v1",
+		Kind:    "ImageStream",
+	})
+	imageStream.SetName("oauth-proxy")
+	imageStream.SetNamespace("openshift")
+	_ = unstructured.SetNestedField(imageStream.Object, internalRegistryBase, "status", "dockerImageRepository")
+	_ = unstructured.SetNestedSlice(imageStream.Object, []interface{}{
+		map[string]interface{}{
+			"tag": "v4.4",
+			"items": []interface{}{
+				map[string]interface{}{
+					"image": digest,
+				},
+			},
+		},
+	}, "status", "tags")
+
+	cheCtx := test.NewCheContextBuilder().WithObjects(imageStream).Build()
+
+	assert.Equal(t, expectedImage, resolveOpenShiftOAuthProxyImageFromImageStream(cheCtx))
+
+	// Use a CheCluster with another name to avoid clashing with the one already created in the fake cluster.
+	cheCtxWithoutImageStream := test.NewCheContextBuilder().WithCheCluster(&chev2.CheCluster{
+		ObjectMeta: metav1.ObjectMeta{Name: "other-che", Namespace: "eclipse-che"},
+	}).Build()
+	assert.Equal(t, expectedImage, resolveOpenShiftOAuthProxyImageFromImageStream(cheCtxWithoutImageStream))
+
+	// After the cache is reset and the ImageStream is removed from the cluster,
+	// resolution hits the cluster again and returns empty.
+	resetOAuthProxyImageCache()
+	assert.NoError(t, cheCtx.ClusterAPI.ClientWrapper.DeleteByKeyIgnoreNotFound(
+		cheCtx.Context,
+		types.NamespacedName{Name: "oauth-proxy", Namespace: "openshift"},
+		imageStream,
+	))
+	assert.Equal(t, "", resolveOpenShiftOAuthProxyImageFromImageStream(cheCtxWithoutImageStream))
+}
+
+func resetOAuthProxyImageCache() {
+	oauthProxyImageCache.Lock()
+	defer oauthProxyImageCache.Unlock()
+	oauthProxyImageCache.image = ""
 }

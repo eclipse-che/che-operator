@@ -55,11 +55,6 @@ const (
 
 	oauthProxyServiceAccountPrefix = "oauth-proxy-"
 
-	// oauthProxyServicePortSuffix is appended to the endpoint name to name the Service port
-	// exposing the oauth-proxy listen port; the bare endpoint name is kept for the port
-	// in-cluster clients discovered, which is forwarded to the oauth-proxy as well
-	oauthProxyServicePortSuffix = "-oauth-proxy"
-
 	oauthRedirectReferenceAnnotationPrefix = "serviceaccounts.openshift.io/oauth-redirectreference."
 
 	oauthProxyMemoryLimit   = "128Mi"
@@ -69,8 +64,8 @@ const (
 )
 
 // provisionOAuthProxyPodAdditions adds the oauth-proxy sidecar to the workspace pod. It listens
-// on oauthProxyPort and forwards authenticated requests to the application on upstreamPort.
-// Both ports must have been resolved and validated by resolveOAuthProxyPorts.
+// on oauthProxyPort and forwards authenticated requests to the application on upstreamPort
+// using upstreamProtocol. All of them must have been resolved and validated by resolveOAuthProxyPorts.
 func (c *CheRoutingSolver) provisionOAuthProxyPodAdditions(
 	cheCtx *chetypes.CheContext,
 	objs *solvers.RoutingObjects,
@@ -83,13 +78,12 @@ func (c *CheRoutingSolver) provisionOAuthProxyPodAdditions(
 	scope := "user:info user:check-access"
 	cookieExpire := (time.Duration(constants.DefaultOAuthProxyCookieExpireSeconds) * time.Second).String()
 	args := fmt.Sprintf(`COOKIE_SECRET=$(openssl rand -base64 32) && \
-DEVWORKSPACE_NAMESPACE=$(cat /var/run/secrets/kubernetes.io/serviceaccount/namespace) && \
-OPENSHIFT_SAR="{\"namespace\":\"${DEVWORKSPACE_NAMESPACE}\",\"verb\":\"get\",\"group\":\"workspace.devfile.io\",\"resource\":\"devworkspaces\"}" && \
+OPENSHIFT_SAR="{\"namespace\":\"%s\",\"verb\":\"get\",\"group\":\"workspace.devfile.io\",\"resource\":\"devworkspaces\"}" && \
 /usr/bin/oauth-proxy \
   --http-address=:%d \
   --provider=openshift \
   --https-address= \
-  --upstream=http://localhost:%d \
+  --upstream=http://127.0.0.1:%d \
   --cookie-secret=${COOKIE_SECRET} \
   --cookie-secure=true \
   --pass-basic-auth=false \
@@ -102,6 +96,7 @@ OPENSHIFT_SAR="{\"namespace\":\"${DEVWORKSPACE_NAMESPACE}\",\"verb\":\"get\",\"g
   --openshift-ca=/etc/pki/tls/cert.pem \
   --openshift-ca=/var/run/secrets/kubernetes.io/serviceaccount/ca.crt \
   --openshift-sar="${OPENSHIFT_SAR}"`,
+		routing.Namespace,
 		oauthProxyPort,
 		upstreamPort,
 		"system:serviceaccount:"+routing.Namespace+":"+getOAuthProxyServiceAccountName(routing),
@@ -193,7 +188,8 @@ func (c *CheRoutingSolver) provisionOAuthProxyServiceAccount(
 	// not be reported as ready without them, otherwise the workspace pod hangs on a missing volume
 	proxyRoutes := getOAuthProxyRoutes(routing, objs.Routes)
 	if len(proxyRoutes) == 0 {
-		return &solvers.RoutingNotReady{Retry: 5 * time.Second}
+		return fmt.Errorf("failed to find Route for secure endpoint of DevWorkspace %s in namespace %s",
+			routing.Spec.DevWorkspaceId, routing.Namespace)
 	}
 
 	if err := c.syncOAuthProxyServiceAccount(cheCtx, routing, proxyRoutes); err != nil {
@@ -258,27 +254,42 @@ func (c *CheRoutingSolver) syncOAuthProxyServiceAccountTokenSecret(
 	cheCtx *chetypes.CheContext,
 	routing *dwo.DevWorkspaceRouting,
 ) error {
-	secret := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      getOAuthProxyTokenSecretName(routing),
-			Namespace: routing.Namespace,
-			Labels: map[string]string{
-				dwconstants.DevWorkspaceIDLabel:    routing.Spec.DevWorkspaceId,
-				constants.KubernetesPartOfLabelKey: constants.CheEclipseOrg,
-			},
-			Annotations: map[string]string{
-				"kubernetes.io/service-account.name": getOAuthProxyServiceAccountName(routing),
-			},
-		},
-		Type: corev1.SecretTypeServiceAccountToken,
-	}
+	secret := &corev1.Secret{}
 
-	if err := controllerutil.SetControllerReference(routing, secret, cheCtx.ClusterAPI.Scheme); err != nil {
+	exists, err := resources.Secret.Get(cheCtx, getOAuthProxyTokenSecretName(routing), routing.Namespace, secret)
+	if err != nil {
 		return err
 	}
+	if exists {
+		if len(secret.Data) == 0 {
+			// controller populates data asynchronously
+			return &solvers.RoutingNotReady{Retry: 5 * time.Second}
+		}
+	} else {
+		secret = &corev1.Secret{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:      getOAuthProxyTokenSecretName(routing),
+				Namespace: routing.Namespace,
+				Labels: map[string]string{
+					dwconstants.DevWorkspaceIDLabel:    routing.Spec.DevWorkspaceId,
+					constants.KubernetesPartOfLabelKey: constants.CheEclipseOrg,
+				},
+				Annotations: map[string]string{
+					"kubernetes.io/service-account.name": getOAuthProxyServiceAccountName(routing),
+				},
+			},
+			Type: corev1.SecretTypeServiceAccountToken,
+		}
 
-	if err := client.IgnoreAlreadyExists(resources.Secret.Create(cheCtx, secret)); err != nil {
-		return err
+		if err := controllerutil.SetControllerReference(routing, secret, cheCtx.ClusterAPI.Scheme); err != nil {
+			return err
+		}
+
+		err := client.IgnoreAlreadyExists(resources.Secret.Create(cheCtx, secret))
+		if err != nil {
+			return err
+		}
+		return &solvers.RoutingNotReady{Retry: time.Second}
 	}
 
 	return nil
@@ -339,6 +350,10 @@ func resolveOAuthProxyPorts(
 
 			if cause := findTargetPortConflict(routing, componentName, e); cause != "" {
 				cause = fmt.Sprintf("endpoint %s/%s: targetPort %d %s", componentName, e.Name, e.TargetPort, cause)
+				return false, 0, 0, oauthProxyErrorf(routing, cause)
+			}
+
+			if cause := findOAuthProxyNameConflict(routing); cause != "" {
 				return false, 0, 0, oauthProxyErrorf(routing, cause)
 			}
 
@@ -404,6 +419,24 @@ func findTargetPortConflict(
 			if e.TargetPort == secureEndpoint.TargetPort {
 				return fmt.Sprintf("is shared with the endpoint %s/%s", componentName, e.Name)
 			}
+		}
+	}
+
+	return ""
+}
+
+// findOAuthProxyNameConflict returns the reason why the oauth-proxy sidecar can't be added to
+// the workspace pod because a workspace machine shares the sidecar's container or volume name,
+// or an empty string when there is no such machine. Note that only machines exposing endpoints
+// are visible to the routing solver, so a component or volume without endpoints is not detected.
+func findOAuthProxyNameConflict(routing *dwo.DevWorkspaceRouting) string {
+	for _, machineName := range slices.Sorted(maps.Keys(routing.Spec.Endpoints)) {
+		if machineName == oauthProxyContainerName {
+			return fmt.Sprintf("machine '%s' conflicts with the oauth-proxy sidecar container name", machineName)
+		}
+
+		if machineName == oauthProxyVolumeName {
+			return fmt.Sprintf("machine '%s' conflicts with the oauth-proxy sidecar volume name", machineName)
 		}
 	}
 

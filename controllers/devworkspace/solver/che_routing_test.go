@@ -14,10 +14,10 @@ package solver
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
-	"time"
 
 	dwo "github.com/devfile/devworkspace-operator/apis/controller/v1alpha1"
 	"github.com/devfile/devworkspace-operator/controllers/controller/devworkspacerouting/solvers"
@@ -67,7 +67,7 @@ func getSpecObjectsForManager(t *testing.T, mgr *chev2.CheCluster, routing *dwo.
 		PodSelector:    routing.Spec.PodSelector,
 	}
 
-	objs, err := solver.GetSpecObjects(routing, meta)
+	objs, err := getSpecObjectsWithTokenSecret(cl, solver, routing, meta)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,6 +95,38 @@ func getSpecObjectsForManager(t *testing.T, mgr *chev2.CheCluster, routing *dwo.
 	return cl, solver, objs
 }
 
+// getSpecObjectsWithTokenSecret calls GetSpecObjects and, while the routing isn't ready because
+// the oauth-proxy token secret hasn't been populated yet, populates it the way the service account
+// token controller does on a real cluster and retries.
+func getSpecObjectsWithTokenSecret(
+	cl client.Client,
+	solver solvers.RoutingSolver,
+	routing *dwo.DevWorkspaceRouting,
+	meta solvers.DevWorkspaceMetadata,
+) (solvers.RoutingObjects, error) {
+	for range 3 {
+		objs, err := solver.GetSpecObjects(routing, meta)
+
+		var notReady *solvers.RoutingNotReady
+		if !errors.As(err, &notReady) {
+			return objs, err
+		}
+
+		secret := &corev1.Secret{}
+		secretKey := types.NamespacedName{Name: getOAuthProxyTokenSecretName(routing), Namespace: routing.Namespace}
+		if err := cl.Get(context.TODO(), secretKey, secret); err != nil {
+			return objs, err
+		}
+
+		secret.Data = map[string][]byte{"token": []byte("token")}
+		if err := cl.Update(context.TODO(), secret); err != nil {
+			return objs, err
+		}
+	}
+
+	return solver.GetSpecObjects(routing, meta)
+}
+
 // assertSecurePodAdditions checks that both the gateway and the oauth-proxy are added to the workspace pod.
 func assertSecurePodAdditions(t *testing.T, routing *dwo.DevWorkspaceRouting, objs solvers.RoutingObjects) {
 	if assert.Len(t, objs.PodAdditions.Containers, 2) {
@@ -104,7 +136,7 @@ func assertSecurePodAdditions(t *testing.T, routing *dwo.DevWorkspaceRouting, ob
 		// listens on the port set by the oauthProxyPort attribute (4180), forwarding
 		// authenticated requests to the app
 		assert.Contains(t, objs.PodAdditions.Containers[1].Args[0], "--http-address=:4180")
-		assert.Contains(t, objs.PodAdditions.Containers[1].Args[0], "--upstream=http://localhost:9999")
+		assert.Contains(t, objs.PodAdditions.Containers[1].Args[0], "--upstream=http://127.0.0.1:9999")
 		assert.Contains(t, objs.PodAdditions.Containers[1].Args[0],
 			"--client-id='system:serviceaccount:"+routing.Namespace+":"+getOAuthProxyServiceAccountName(routing)+"'")
 
@@ -2075,7 +2107,7 @@ func TestSecureEndpointServedByOAuthProxyThroughDiscoverableService(t *testing.T
 		// number, but forwards it to the oauth-proxy instead of the application
 		assert.ElementsMatch(t, []corev1.ServicePort{
 			{Name: "e2", Protocol: corev1.ProtocolTCP, Port: 9999, TargetPort: intstr.FromInt32(9443)},
-			{Name: "e2-oauth-proxy", Protocol: corev1.ProtocolTCP, Port: 9443, TargetPort: intstr.FromInt32(9443)},
+			{Name: "oauth-proxy-9443", Protocol: corev1.ProtocolTCP, Port: 9443, TargetPort: intstr.FromInt32(9443)},
 		}, e2Service.Spec.Ports)
 	}
 
@@ -2126,12 +2158,12 @@ func TestSecureEndpointTargetPortKeptOnCommonService(t *testing.T) {
 	assert.True(t, forwardsToPort(commonService, 4180))
 
 	// only the ports of the secure endpoint are named after the oauth-proxy: the bare endpoint
-	// name keeps the port in-cluster clients discovered, the "-oauth-proxy" suffix marks the proxy
+	// name keeps the port in-cluster clients discovered, the "oauth-proxy-<port>" name marks the proxy
 	// listen port; the e3 endpoint shares the targetPort 8888 with e1, so it adds no port
 	assert.ElementsMatch(t, []corev1.ServicePort{
 		{Name: "ws-route", Protocol: corev1.ProtocolTCP, Port: 3030, TargetPort: intstr.FromInt32(3030)},
 		{Name: "e1", Protocol: corev1.ProtocolTCP, Port: 8888, TargetPort: intstr.FromInt32(8888)},
-		{Name: "e2-oauth-proxy", Protocol: corev1.ProtocolTCP, Port: 4180, TargetPort: intstr.FromInt32(4180)},
+		{Name: "oauth-proxy-4180", Protocol: corev1.ProtocolTCP, Port: 4180, TargetPort: intstr.FromInt32(4180)},
 		{Name: "e2", Protocol: corev1.ProtocolTCP, Port: 9999, TargetPort: intstr.FromInt32(4180)},
 	}, commonService.Spec.Ports)
 }
@@ -2670,16 +2702,66 @@ func TestOAuthProxyServiceAccountNotReadyWithoutRoute(t *testing.T) {
 	// no Route has been provisioned for the secure endpoint
 	err := cheSolver.provisionOAuthProxyServiceAccount(cheCtx, &solvers.RoutingObjects{}, routing)
 
-	var routingNotReady *solvers.RoutingNotReady
-	if assert.ErrorAs(t, err, &routingNotReady) {
-		assert.Equal(t, 5*time.Second, routingNotReady.Retry)
-	}
+	assert.ErrorContains(t, err, "failed to find Route for secure endpoint")
 
 	saKey := types.NamespacedName{Name: getOAuthProxyServiceAccountName(routing), Namespace: routing.Namespace}
 	assert.NoError(t, test.ExpectNotFound(saKey, &corev1.ServiceAccount{}))
 
 	secretKey := types.NamespacedName{Name: getOAuthProxyTokenSecretName(routing), Namespace: routing.Namespace}
 	assert.NoError(t, test.ExpectNotFound(secretKey, &corev1.Secret{}))
+}
+
+func TestOAuthProxyNameConflictWithWorkspaceMachine(t *testing.T) {
+	type testCase struct {
+		name string
+		// conflictingMachine is added as a machine with an endpoint; empty means no conflict
+		conflictingMachine string
+		expectedReason     string
+	}
+
+	testCases := []testCase{
+		{
+			name:               "machine named as the oauth-proxy container",
+			conflictingMachine: oauthProxyContainerName,
+			expectedReason:     "machine 'oauth-proxy' conflicts with the oauth-proxy sidecar container name",
+		},
+		{
+			name:               "machine named as the oauth-proxy volume",
+			conflictingMachine: oauthProxyVolumeName,
+			expectedReason:     "machine 'oauth-client-token' conflicts with the oauth-proxy sidecar volume name",
+		},
+		{
+			name: "no conflicting machine",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			test.StartOn(infrastructure.OpenShiftV4)
+
+			routing := subdomainDevWorkspaceRouting()
+			if tc.conflictingMachine != "" {
+				routing.Spec.Endpoints[tc.conflictingMachine] = append(
+					routing.Spec.Endpoints[tc.conflictingMachine],
+					dwo.Endpoint{Name: "e4", TargetPort: 7777, Exposure: dwo.PublicEndpointExposure},
+				)
+			}
+
+			found, _, _, err := resolveOAuthProxyPorts(routing)
+			if tc.expectedReason != "" {
+				var invalid *solvers.RoutingInvalid
+				if assert.ErrorAs(t, err, &invalid) {
+					assert.Contains(t, invalid.Reason, tc.expectedReason)
+				}
+				assert.False(t, found)
+
+				return
+			}
+
+			assert.NoError(t, err)
+			assert.True(t, found)
+		})
+	}
 }
 
 func TestSecureEndpointTargetPortSharedWithAnotherEndpoint(t *testing.T) {

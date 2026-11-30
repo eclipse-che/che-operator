@@ -492,7 +492,7 @@ func exposeAllEndpoints(cheCluster *chev2.CheCluster, routing *dwo.DevWorkspaceR
 				if !containPort(commonService, exposedPort) {
 					name := dwocommon.EndpointName(e.Name)
 					if isOAuthProxyEndpoint(e) {
-						name += oauthProxyServicePortSuffix
+						name = fmt.Sprintf("oauth-proxy-%d", exposedPort)
 					}
 
 					commonService.Spec.Ports = append(commonService.Spec.Ports,
@@ -539,7 +539,7 @@ func exposeAllEndpoints(cheCluster *chev2.CheCluster, routing *dwo.DevWorkspaceR
 						// so that the Route can target it
 						service.Spec.Ports = append(service.Spec.Ports,
 							corev1.ServicePort{
-								Name:       dwocommon.EndpointName(e.Name) + oauthProxyServicePortSuffix,
+								Name:       fmt.Sprintf("oauth-proxy-%d", exposedPort),
 								Protocol:   corev1.ProtocolTCP,
 								Port:       exposedPort,
 								TargetPort: intstr.FromInt32(exposedPort),
