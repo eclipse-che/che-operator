@@ -24,6 +24,7 @@ import (
 	chev2 "github.com/eclipse-che/che-operator/api/v2"
 	"github.com/eclipse-che/che-operator/pkg/common/chetypes"
 	"github.com/eclipse-che/che-operator/pkg/common/constants"
+	"github.com/eclipse-che/che-operator/pkg/common/infrastructure"
 	defaults "github.com/eclipse-che/che-operator/pkg/common/operator-defaults"
 	"github.com/eclipse-che/che-operator/pkg/common/test"
 	"github.com/stretchr/testify/assert"
@@ -132,7 +133,7 @@ func TestOauthProxyConfigUnauthorizedPaths(t *testing.T) {
 
 		configmap := getGatewayOauthProxyConfigSpec(cheCtx, "blabol")
 		config := configmap.Data["oauth-proxy.cfg"]
-		if !strings.Contains(config, "skip_auth_regex = \"^/$|/healthz$|^/dashboard/static/preload|^/dashboard/assets/branding/loader.svg$\"") {
+		if !strings.Contains(config, "skip_auth_regex = \"^/$|^/f$|/healthz$|^/dashboard/static/preload|^/dashboard/assets/branding/loader.svg$\"") {
 			t.Errorf("oauth config shold not contain any skip auth when both registries are external")
 		}
 	})
@@ -150,7 +151,7 @@ func TestOauthProxyConfigUnauthorizedPaths(t *testing.T) {
 
 		configmap := getGatewayOauthProxyConfigSpec(cheCtx, "blabol")
 		config := configmap.Data["oauth-proxy.cfg"]
-		if !strings.Contains(config, "skip_auth_regex = \"^/plugin-registry|^/$|/healthz$|^/dashboard/static/preload|^/dashboard/assets/branding/loader.svg$\"") {
+		if !strings.Contains(config, "skip_auth_regex = \"^/plugin-registry|^/$|^/f$|/healthz$|^/dashboard/static/preload|^/dashboard/assets/branding/loader.svg$\"") {
 			t.Error("oauth config should skip auth for plugin and devfile registry.", config)
 		}
 	})
@@ -160,6 +161,28 @@ func TestOauthProxyConfigUnauthorizedPaths(t *testing.T) {
 		configmap := getGatewayOauthProxyConfigSpec(cheCtx, "blabol")
 		config := configmap.Data["oauth-proxy.cfg"]
 		assert.Contains(t, config, "/healthz$")
+	})
+
+	t.Run("skip '/f' factory path", func(t *testing.T) {
+		infrastructure.InitializeForTesting(infrastructure.OpenShiftV4)
+		defer infrastructure.InitializeForTesting(infrastructure.OpenShiftV4)
+
+		cheCtx := test.NewCtxBuilder().Build()
+		configmap := getGatewayOauthProxyConfigSpec(cheCtx, "blabol")
+		config := configmap.Data["oauth-proxy.cfg"]
+		// anchored, so the exemption cannot widen to e.g. "/factory"
+		assert.Contains(t, config, "|^/f$|")
+	})
+
+	t.Run("'/f' is exempt on Kubernetes too", func(t *testing.T) {
+		infrastructure.InitializeForTesting(infrastructure.Kubernetes)
+		defer infrastructure.InitializeForTesting(infrastructure.OpenShiftV4)
+
+		cheCtx := test.NewCtxBuilder().Build()
+		configmap := getGatewayOauthProxyConfigSpec(cheCtx, "blabol")
+		config := configmap.Data["oauth-proxy.cfg"]
+		assert.Contains(t, config, "skip_auth_routes")
+		assert.Contains(t, config, "|^/f$|")
 	})
 
 	t.Run("skip openvsx", func(t *testing.T) {
