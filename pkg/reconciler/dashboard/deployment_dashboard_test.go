@@ -381,11 +381,22 @@ var _ = Describe("Dashboard Deployment", func() {
 			}
 
 			Expect(test.ExpectFound(key, &appsv1.Deployment{})).To(Succeed())
-			Expect(test.ExpectFound(key, &corev1.Service{})).To(Succeed())
 			Expect(test.ExpectFound(key, &corev1.ServiceAccount{})).To(Succeed())
 			Expect(test.ExpectFound(gatewayConfigKey, &corev1.ConfigMap{})).To(Succeed())
+			Expect(test.ExpectFound(key, &corev1.Service{})).To(Succeed())
 			Expect(test.ExpectFound(types.NamespacedName{Name: name}, &rbacv1.ClusterRole{})).To(Succeed())
 			Expect(test.ExpectFound(types.NamespacedName{Name: name}, &rbacv1.ClusterRoleBinding{})).To(Succeed())
+		})
+
+		It("should delete cluster-scoped RBAC on Finalize", func() {
+			Expect(test.ReconcileTwice(cheCtx, reconciler.Reconcile)).To(Succeed())
+
+			name := defaults.GetCheFlavor() + "-dashboard"
+
+			Expect(reconciler.Finalize(cheCtx)).To(Succeed())
+
+			Expect(test.ExpectNotFound(types.NamespacedName{Name: name}, &rbacv1.ClusterRole{})).To(Succeed())
+			Expect(test.ExpectNotFound(types.NamespacedName{Name: name}, &rbacv1.ClusterRoleBinding{})).To(Succeed())
 		})
 	})
 })

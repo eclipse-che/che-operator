@@ -252,11 +252,11 @@ func (r *DashboardReconciler) Finalize(cheCtx *chetypes.CheContext) error {
 }
 
 func (r *DashboardReconciler) deleteAll(cheCtx *chetypes.CheContext) error {
-	if err := resources.ClusterRole.Delete(cheCtx, getComponentName()); err != nil {
+	if err := resources.ClusterRoleBinding.Delete(cheCtx, getComponentName()); err != nil {
 		return err
 	}
 
-	if err := resources.ClusterRoleBinding.Delete(cheCtx, getComponentName()); err != nil {
+	if err := resources.ClusterRole.Delete(cheCtx, getComponentName()); err != nil {
 		return err
 	}
 
@@ -276,6 +276,13 @@ func (r *DashboardReconciler) deleteLegacyRBAC(cheCtx *chetypes.CheContext) erro
 	clusterRoleName := fmt.Sprintf("%s-che-dashboard", cheCtx.CheCluster.Namespace)
 	if err := resources.ClusterRole.Delete(cheCtx, clusterRoleName); err != nil {
 		return err
+	}
+
+	serviceAccountName := "che-dashboard"
+	if serviceAccountName != getComponentName() {
+		if err := resources.ServiceAccount.Delete(cheCtx, serviceAccountName, cheCtx.CheCluster.Namespace); err != nil {
+			return err
+		}
 	}
 
 	return nil
