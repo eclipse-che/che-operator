@@ -15,7 +15,6 @@ package gateway
 import (
 	"fmt"
 	"strings"
-	"sync"
 
 	"github.com/eclipse-che/che-operator/pkg/common/infrastructure"
 	identityprovider "github.com/eclipse-che/che-operator/pkg/deploy/identity-provider"
@@ -36,11 +35,6 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 )
-
-var oauthProxyImageCache struct {
-	sync.Mutex
-	image string
-}
 
 func getGatewayOauthProxyConfigSpec(cheCtx *chetypes.CheContext, cookieSecret string) corev1.ConfigMap {
 	var config string
@@ -196,30 +190,7 @@ func GetOpenShiftOAuthProxyImage(cheCtx *chetypes.CheContext) string {
 
 // resolveOpenShiftOAuthProxyImageFromImageStream resolves the oauth-proxy image from the cluster's own
 // openshift/oauth-proxy ImageStream. Returns empty string when unavailable.
-// A successful resolution is cached to avoid querying the API on every reconcile.
 func resolveOpenShiftOAuthProxyImageFromImageStream(cheCtx *chetypes.CheContext) string {
-	oauthProxyImageCache.Lock()
-	cached := oauthProxyImageCache.image
-	oauthProxyImageCache.Unlock()
-
-	if cached != "" {
-		return cached
-	}
-
-	image := fetchOpenShiftOAuthProxyImageFromImageStream(cheCtx)
-	if image == "" {
-		// Do not cache failures: the ImageStream may become available later.
-		return ""
-	}
-
-	oauthProxyImageCache.Lock()
-	defer oauthProxyImageCache.Unlock()
-	oauthProxyImageCache.image = image
-
-	return image
-}
-
-func fetchOpenShiftOAuthProxyImageFromImageStream(cheCtx *chetypes.CheContext) string {
 	imageStream := &unstructured.Unstructured{}
 	imageStream.SetGroupVersionKind(schema.GroupVersionKind{
 		Group:   "image.openshift.io",

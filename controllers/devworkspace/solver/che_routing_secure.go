@@ -42,11 +42,13 @@ import (
 )
 
 const (
-	// oauthProxyPortAttributeName is the endpoint attribute setting the port the oauth-proxy
-	// sidecar listens on. It is required for a secure endpoint to be served by the oauth-proxy:
-	// when unset, the endpoint is exposed without authentication, as before the oauth-proxy
-	// support, so that existing workspaces with secure endpoints keep working unchanged.
+	// oauthProxyPortAttributeName is the endpoint attribute overriding the port the oauth-proxy
+	// sidecar listens on. When unset, the sidecar listens on the defaultOAuthProxyPort.
 	oauthProxyPortAttributeName = "oauthProxyPort"
+
+	// defaultOAuthProxyPort is the port the oauth-proxy sidecar listens on when the endpoint
+	// does not set the oauthProxyPort attribute.
+	defaultOAuthProxyPort = 4180
 
 	oauthProxyContainerName         = "oauth-proxy"
 	oauthProxyVolumeName            = "oauth-client-token"
@@ -320,7 +322,7 @@ func getOAuthProxyRoutes(routing *dwo.DevWorkspaceRouting, routes []routev1.Rout
 // resolveOAuthProxyPorts returns whether the workspace pod needs the oauth-proxy sidecar,
 // and if so, the two ports it is configured with:
 //   - oauthProxyPort - the port the sidecar listens on, taken from the endpoint's
-//     oauthProxyPort attribute
+//     oauthProxyPort attribute or the default when the attribute is unset
 //   - upstreamPort - the port of the application behind the secure endpoint, i.e. the
 //     endpoint targetPort
 func resolveOAuthProxyPorts(
@@ -337,7 +339,7 @@ func resolveOAuthProxyPorts(
 				return false, 0, 0, oauthProxyErrorf(routing, cause)
 			}
 
-			port, err := parseOAuthProxyPort(e)
+			port, err := getOAuthProxyPort(e)
 			if err != nil {
 				cause := fmt.Sprintf("endpoint %s/%s: %v", componentName, e.Name, err)
 				return false, 0, 0, oauthProxyErrorf(routing, cause)
@@ -366,8 +368,11 @@ func resolveOAuthProxyPorts(
 	return found, oauthProxyPort, upstreamPort, nil
 }
 
-func parseOAuthProxyPort(e dwo.Endpoint) (int32, error) {
+func getOAuthProxyPort(e dwo.Endpoint) (int32, error) {
 	value := e.Attributes.GetString(oauthProxyPortAttributeName, nil)
+	if value == "" {
+		return defaultOAuthProxyPort, nil
+	}
 
 	port, err := strconv.Atoi(value)
 	if err != nil || port < 1 || port > math.MaxUint16 {
@@ -426,17 +431,12 @@ func findTargetPortConflict(
 }
 
 // findOAuthProxyNameConflict returns the reason why the oauth-proxy sidecar can't be added to
-// the workspace pod because a workspace machine shares the sidecar's container or volume name,
-// or an empty string when there is no such machine. Note that only machines exposing endpoints
-// are visible to the routing solver, so a component or volume without endpoints is not detected.
+// the workspace pod because a workspace machine shares the sidecar's container
+// or an empty string when there is no such machine.
 func findOAuthProxyNameConflict(routing *dwo.DevWorkspaceRouting) string {
 	for _, machineName := range slices.Sorted(maps.Keys(routing.Spec.Endpoints)) {
 		if machineName == oauthProxyContainerName {
 			return fmt.Sprintf("machine '%s' conflicts with the oauth-proxy sidecar container name", machineName)
-		}
-
-		if machineName == oauthProxyVolumeName {
-			return fmt.Sprintf("machine '%s' conflicts with the oauth-proxy sidecar volume name", machineName)
 		}
 	}
 
@@ -448,7 +448,7 @@ func findOAuthProxyNameConflict(routing *dwo.DevWorkspaceRouting) string {
 // the endpoint targetPort for all the others.
 func endpointExposedPort(e dwo.Endpoint) (int32, error) {
 	if isOAuthProxyEndpoint(e) {
-		return parseOAuthProxyPort(e)
+		return getOAuthProxyPort(e)
 	}
 
 	return int32(e.TargetPort), nil
@@ -470,15 +470,10 @@ func getOAuthProxyTokenSecretName(routing *dwo.DevWorkspaceRouting) string {
 }
 
 // isOAuthProxyEndpoint returns true if the endpoint is exposed with a dedicated Route
-// and must be authenticated by the oauth-proxy sidecar, i.e. when all of the following hold:
-//   - the endpoint is secure and public
-//   - OpenShift OAuth is enabled
-//   - the endpoint sets the oauthProxyPort attribute
-//   - the endpoint is not served through the gateway (urlRewriteSupported is not "true")
+// and must be authenticated by the oauth-proxy sidecar.
 func isOAuthProxyEndpoint(e dwo.Endpoint) bool {
 	return e.Secure &&
 		infrastructure.IsOpenShiftOAuthEnabled() &&
 		dw.EndpointExposure(e.Exposure) == dw.PublicEndpointExposure &&
-		e.Attributes.GetString(oauthProxyPortAttributeName, nil) != "" &&
 		e.Attributes.GetString(urlRewriteSupportedEndpointAttributeName, nil) != "true"
 }

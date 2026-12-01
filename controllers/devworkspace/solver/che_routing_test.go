@@ -2728,7 +2728,6 @@ func TestOAuthProxyNameConflictWithWorkspaceMachine(t *testing.T) {
 		{
 			name:               "machine named as the oauth-proxy volume",
 			conflictingMachine: oauthProxyVolumeName,
-			expectedReason:     "machine 'oauth-client-token' conflicts with the oauth-proxy sidecar volume name",
 		},
 		{
 			name: "no conflicting machine",
