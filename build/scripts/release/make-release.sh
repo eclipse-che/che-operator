@@ -276,9 +276,11 @@ prepareCommunityOperatorsUpdate() {
 }
 
 run() {
-  # The pinned-image gate runs after the operator image is pushed, so fail before any release
-  # work when podman is missing.
-  command -v podman >/dev/null 2>&1 || { echo "[ERROR] podman is not installed. Abort."; exit 1; }
+  if [[ $RELEASE_OLM_FILES == "true" ]]; then
+    # The pinned-image gate runs after the operator image is pushed, so fail before any release
+    # work when podman is missing.
+    command -v podman >/dev/null 2>&1 || { echo "[ERROR] podman is not installed. Abort."; exit 1; }
+  fi
 
   if [[ $CHECK_RESOURCES == "true" ]]; then
     echo "[INFO] Check if resources are up to date"

@@ -29,6 +29,9 @@
 #
 # Usage: checkPinnedImages.sh --csv <CSV> [--authfile <file>] [--forbid-tags <tags>]
 #
+# Each inspection is retried up to three times, five seconds apart, because a registry can fail
+# transiently; the inspection is read-only, so retrying it is safe.
+#
 # Requires podman and the python-yq (kislyuk) implementation. Set CONTAINERS_REGISTRIES_CONF to
 # check pre-release images through a mirror.
 
@@ -200,14 +203,24 @@ while IFS= read -r ref; do
     continue
   fi
 
-  if ! output=$(podman --log-level error --root "${STORE}/root" --runroot "${STORE}/run" \
-    manifest inspect "${AUTHARGS[@]}" "${ref}" 2>&1); then
+  inspected=false
+  for attempt in 1 2 3; do
+    if output=$(podman --log-level error --root "${STORE}/root" --runroot "${STORE}/run" \
+      manifest inspect "${AUTHARGS[@]}" "${ref}" 2>&1); then
+      inspected=true
+      break
+    fi
+    # A registry can fail transiently, for example a blip while the release pushes the images.
+    # The inspection is read-only, so retrying it is safe.
+    (( attempt < 3 )) && sleep 5
+  done
+  if [[ "${inspected}" != true ]]; then
     # The single-manifest error embeds the whole manifest JSON; keep the head and the tail,
     # where the cause is.
     output="${output//$'\n'/ }"
     (( ${#output} > 300 )) && output="${output:0:90} ... ${output: -180}"
     echo "[FAIL] ${ref}"
-    echo "       podman manifest inspect failed: ${output}"
+    echo "       podman manifest inspect failed after 3 attempts: ${output}"
     failures=$((failures + 1))
   fi
 done < <(sort -u <<<"${refs}")
