@@ -15,9 +15,13 @@ package che
 import (
 	"testing"
 
+	"github.com/eclipse-che/che-operator/pkg/common/constants"
+	"github.com/eclipse-che/che-operator/pkg/common/infrastructure"
+	defaults "github.com/eclipse-che/che-operator/pkg/common/operator-defaults"
 	"github.com/eclipse-che/che-operator/pkg/common/test"
 	"github.com/stretchr/testify/assert"
 	corev1 "k8s.io/api/core/v1"
+	rbacv1 "k8s.io/api/rbac/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/event"
@@ -58,6 +62,38 @@ func TestDevWorkspaceOperatorPodPredicates(t *testing.T) {
 			event.UpdateEvent{ObjectOld: webhookServerPod, ObjectNew: webhookServerPodPhaseChanged},
 		))
 	})
+}
+
+func TestOperatorManagedClusterObjPredicates(t *testing.T) {
+	test.InitializeDefaults(infrastructure.OpenShiftV4)
+
+	predicates := operatorManagedClusterObjPredicates
+
+	managed := &rbacv1.ClusterRole{
+		ObjectMeta: metav1.ObjectMeta{
+			Name: "managed",
+			Labels: map[string]string{
+				constants.KubernetesPartOfLabelKey:    constants.CheEclipseOrg,
+				constants.KubernetesManagedByLabelKey: defaults.GetOperatorName(),
+			},
+		},
+	}
+	notManaged := &rbacv1.ClusterRole{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:   "not-managed",
+			Labels: map[string]string{constants.KubernetesPartOfLabelKey: constants.CheEclipseOrg},
+		},
+	}
+
+	assert.True(t, predicates.Create(event.CreateEvent{Object: managed}))
+	assert.True(t, predicates.Update(event.UpdateEvent{ObjectOld: managed, ObjectNew: managed}))
+	assert.True(t, predicates.Delete(event.DeleteEvent{Object: managed}))
+	assert.True(t, predicates.Generic(event.GenericEvent{Object: managed}))
+
+	assert.False(t, predicates.Create(event.CreateEvent{Object: notManaged}))
+	assert.False(t, predicates.Update(event.UpdateEvent{ObjectOld: notManaged, ObjectNew: notManaged}))
+	assert.False(t, predicates.Delete(event.DeleteEvent{Object: notManaged}))
+	assert.False(t, predicates.Generic(event.GenericEvent{Object: notManaged}))
 }
 
 func TestInNamespaceOrDevWorkspaceOperatorPodEventFilter(t *testing.T) {

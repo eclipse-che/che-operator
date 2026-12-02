@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"strconv"
 
+	chev2 "github.com/eclipse-che/che-operator/api/v2"
 	"github.com/eclipse-che/che-operator/pkg/common/chetypes"
 	"github.com/eclipse-che/che-operator/pkg/common/constants"
 	defaults "github.com/eclipse-che/che-operator/pkg/common/operator-defaults"
@@ -38,7 +39,11 @@ func (r *OpenVSXServerReconciler) syncDeployment(cheCtx *chetypes.CheContext) (b
 		return false, fmt.Errorf("failed to get deployment spec: %w", err)
 	}
 
-	return deploy.SyncDeploymentSpecToCluster(cheCtx, spec, deploy.DefaultDeploymentDiffOpts)
+	if err := resources.Deployment.Sync(cheCtx, spec); err != nil {
+		return false, err
+	}
+
+	return true, nil
 }
 
 func (r *OpenVSXServerReconciler) getDeploymentSpec(cheCtx *chetypes.CheContext) (*appsv1.Deployment, error) {
@@ -209,14 +214,8 @@ func (r *OpenVSXServerReconciler) getDeploymentSpec(cheCtx *chetypes.CheContext)
 					},
 					Volumes: []corev1.Volume{
 						{
-							Name: constants.OpenVSXServerComponentName + "-config",
-							VolumeSource: corev1.VolumeSource{
-								ConfigMap: &corev1.ConfigMapVolumeSource{
-									LocalObjectReference: corev1.LocalObjectReference{
-										Name: constants.OpenVSXServerComponentName,
-									},
-								},
-							},
+							Name:         constants.OpenVSXServerComponentName + "-config",
+							VolumeSource: resources.VolumeSource.FromConfigMap(constants.OpenVSXServerComponentName),
 						},
 						{
 							Name: constants.OpenVSXServerComponentName,
@@ -234,16 +233,19 @@ func (r *OpenVSXServerReconciler) getDeploymentSpec(cheCtx *chetypes.CheContext)
 		},
 	}
 
-	resources.Pod.EnsureSecurityStandards(
-		&deployment.Spec.Template.Spec,
+	var overrides *chev2.Deployment
+	if server := cheCtx.CheCluster.Spec.Components.OpenVSXRegistry.Server; server != nil {
+		overrides = server.Deployment
+	}
+
+	if err := resources.Deployment.Customize(
+		cheCtx,
+		deployment,
+		overrides,
 		constants.DefaultSecurityContextRunAsUser,
 		constants.DefaultSecurityContextFsGroup,
-	)
-
-	if cheCtx.CheCluster.Spec.Components.OpenVSXRegistry.Server != nil {
-		if err := deploy.OverrideDeployment(cheCtx, deployment, cheCtx.CheCluster.Spec.Components.OpenVSXRegistry.Server.Deployment); err != nil {
-			return nil, fmt.Errorf("failed to override deployment: %w", err)
-		}
+	); err != nil {
+		return nil, err
 	}
 
 	return deployment, nil
