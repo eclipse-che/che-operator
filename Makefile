@@ -918,7 +918,7 @@ wait-eclipseche-reconciled: SHELL := /bin/bash
 wait-eclipseche-reconciled: ## Wait until Eclipse Che is reconciled
 	echo "[INFO] Waiting for the CheCluster reconciliation"
 
-	deadline=$$((SECONDS + 600))
+	deadline=$$((SECONDS + 60))
 	pods=""
 
 	while (( SECONDS < deadline )); do
@@ -949,6 +949,8 @@ wait-eclipseche-reconciled: ## Wait until Eclipse Che is reconciled
 		oc logs "$$pods" -n "$(NAMESPACE)" --tail=50 2>&1 || true
 	else
 		echo "[DEBUG] No che operator pod found with the 'app.kubernetes.io/component=che-operator' label"
+		echo "[DEBUG] namespace $(NAMESPACE)"
+		kubectl get pods -n $(NAMESPACE) --show-labels
 	fi
 
 	echo "[DEBUG] CheCluster resources in the '$(NAMESPACE)' namespace:"
