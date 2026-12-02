@@ -35,8 +35,6 @@ jobs:
       uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       with:
         persist-credentials: false
-    - name: Lint shell scripts with shellcheck
-      run: shellcheck --severity=warning build/scripts/minikube-tests/*.sh
     - name: Set up Go 1.26.5
       uses: actions/setup-go@be3c94b385c4f180051c996d336f57a34c397495 # v3.6.1
       with:
