@@ -27,6 +27,7 @@ export DEX_CLIENT_ID="eclipse-che"
 export DEX_CLIENT_SECRET="EclipseChe"
 export IDENTITY_PROVIDER_URL="http://dex.dex:5556"
 export TEST_OPERATOR_IMAGE="test/che-operator:test"
+export DEVWORKSPACE_OPERATOR_NAMESPACE="devworkspace-controller"
 
 # The Makefile relies on .ONESHELL, which requires GNU make 3.82+.
 # macOS ships GNU make 3.81; a newer one is installed by Homebrew as 'gmake'.
@@ -153,7 +154,7 @@ runTest() {
   ${MAKE_BIN} install-certmgr
 
   echo "[INFO] Installing DevWorkspace operator"
-  ${MAKE_BIN} install-devworkspace CHANNEL=next
+  installDevWorkspaceOperator "${REPO_ROOT}"
 
   installDex
   configureMinikubeApiServer

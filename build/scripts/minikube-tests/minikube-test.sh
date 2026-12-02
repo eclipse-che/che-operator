@@ -42,11 +42,9 @@ export DEVWORKSPACE_OPERATOR_NAMESPACE="devworkspace-controller"
 
 init() {
   FROM="none"
-  unset FROM_OPTION
   unset FROM_PR_NUMBER
 
   TO="none"
-  unset TO_OPTION
   unset TO_PR_NUMBER
 
   SKIP_DWO="false"
@@ -55,12 +53,10 @@ init() {
   while [[ "$#" -gt 0 ]]; do
     case "$1" in
       --install-from)
-        FROM_OPTION="$2"
         parseOptionValue "$1" FROM "$2"
         shift
         ;;
       --update-to)
-        TO_OPTION="$2"
         parseOptionValue "$1" TO "$2"
         shift
         ;;
@@ -206,6 +202,7 @@ parseOptionValue() {
 checkPrerequisites() {
   local tool
   local failed=false
+  local make_version
 
   for tool in jq yq docker kubectl gh; do
     if ! command -v "$tool" &>/dev/null; then
@@ -219,7 +216,7 @@ checkPrerequisites() {
     failed=true
   fi
 
-  local make_version=$("$MAKE_BIN" --version 2>/dev/null | head -n 1 | awk '/GNU Make/ {print $3}')
+  make_version=$("$MAKE_BIN" --version 2>/dev/null | head -n 1 | awk '/GNU Make/ {print $3}')
   if [[ -z "$make_version" || "$(printf '%s\n' 3.82 "$make_version" | sort -V | head -n 1)" != "3.82" ]]; then
     echo "[ERROR] GNU make 3.82+ is required, found '${make_version:-unknown}': 'brew install make' or set MAKE"
     failed=true
@@ -228,17 +225,6 @@ checkPrerequisites() {
   if [[ "$failed" == "true" ]]; then
     exit 1
   fi
-}
-
-installDevWorkspaceOperatorIfNotSkipped() {
-  if [[ "${SKIP_DWO}" == "true" ]]; then
-    echo "[INFO] Skipping the DevWorkspace Operator installation"
-    return 0
-  fi
-
-  $MAKE_BIN install-certmgr
-
-  installDevWorkspaceOperator "$1"
 }
 
 installFromNext() {

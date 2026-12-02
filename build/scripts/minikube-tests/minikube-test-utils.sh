@@ -196,22 +196,19 @@ downloadCheCtl() {
       ;;
   esac
 
-  local curl_args=(-fsSL)
-  if [[ -n "${GITHUB_TOKEN:-}" ]]; then
-    curl_args+=(-H "Authorization: Bearer ${GITHUB_TOKEN}")
-  fi
-
-  if ! releases=$(curl "${curl_args[@]}" "https://api.github.com/repos/che-incubator/chectl/releases?per_page=100"); then
+  if ! releases=$(gh release list --repo che-incubator/chectl --limit 100 --json tagName --jq '.[].tagName' 2>/dev/null); then
     echo "[ERROR] Failed to list chectl releases" >&2
     return 1
   fi
 
+  # Stable releases have semver tags, e.g. '7.125.0'; nightly 'next' releases
+  # have timestamped tags, e.g. '20260101000000'.
   case "$channel" in
     stable)
-      tag=$(echo "$releases" | grep -o '"tag_name": *"[0-9]*\.[0-9]*\.[0-9]*"' | grep -o '[0-9]*\.[0-9]*\.[0-9]*' | sort -rV)
+      tag=$(echo "$releases" | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -rV)
       ;;
     next)
-      tag=$(echo "$releases" | grep -o '"tag_name": *"[0-9]\{10,\}"' | grep -o '[0-9]\{10,\}' | sort -r)
+      tag=$(echo "$releases" | grep -E '^[0-9]{10,}$' | sort -r)
       ;;
     *)
       echo "[ERROR] Unknown chectl channel: '${channel}'. Must be 'stable' or 'next'." >&2
@@ -266,5 +263,5 @@ buildOperatorImageAndLoadToMinikube() {
   docker build -t "${TEST_OPERATOR_IMAGE}" -f "${REPO_ROOT}/Dockerfile" --build-arg SKIP_TESTS=true "${REPO_ROOT}"
   docker save "${TEST_OPERATOR_IMAGE}" > /tmp/operator.tar
 
-  eval $(minikube docker-env) && docker load -i  /tmp/operator.tar && rm  /tmp/operator.tar
+  eval "$(minikube docker-env)" && docker load -i  /tmp/operator.tar && rm  /tmp/operator.tar
 }
