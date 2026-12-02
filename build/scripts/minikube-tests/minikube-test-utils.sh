@@ -1,0 +1,228 @@
+#!/bin/bash
+#
+# Copyright (c) 2019-2026 Red Hat, Inc.
+# This program and the accompanying materials are made
+# available under the terms of the Eclipse Public License 2.0
+# which is available at https://www.eclipse.org/legal/epl-2.0/
+#
+# SPDX-License-Identifier: EPL-2.0
+#
+# Contributors:
+#   Red Hat, Inc. - initial API and implementation
+#
+
+getCurrentPullRequestNumber() {
+  local pr_number
+
+  if [[ -n "${PULL_NUMBER:-}" ]]; then
+    pr_number="$PULL_NUMBER"
+  elif ! pr_number=$(gh pr view --json number --jq '.number' 2>/dev/null) || [[ -z "$pr_number" ]]; then
+    echo "[ERROR] Failed to detect the pull request number with 'gh'" >&2
+    return 1
+  fi
+
+  echo "$pr_number"
+}
+
+getPullRequestCommitHash() {
+  local pr_number="$1"
+  local sha
+
+  if [[ -z "$pr_number" ]]; then
+    echo "[ERROR] Pull request number is not set" >&2
+    return 1
+  fi
+
+  if [[ -n "${PULL_PULL_SHA:-}" && "${PULL_NUMBER:-}" == "$pr_number" ]]; then
+    sha="$PULL_PULL_SHA"
+  elif ! sha=$(gh pr view "$pr_number" --json headRefOid --jq '.headRefOid' 2>/dev/null) || [[ -z "$sha" ]]; then
+    echo "[ERROR] Failed to detect the head commit hash of pull request ${pr_number} with 'gh'" >&2
+    return 1
+  fi
+
+  echo "$sha"
+}
+
+getPullRequestShortCommitHash() {
+  local sha
+  sha=$(getPullRequestCommitHash "$1") || return 1
+
+  echo "${sha:0:6}"
+}
+
+clonePullRequestRepository() {
+  local pr_number="$1"
+  local sha
+  local clone_path
+
+  if [[ -z "$pr_number" ]]; then
+    echo "[ERROR] Pull request number is not set" >&2
+    return 1
+  fi
+
+  sha=$(getPullRequestCommitHash "$pr_number") || return 1
+
+  clone_path=$(mktemp -d "${TMP_DIR}/che-operator-pr-${pr_number}-XXXXXX")
+  if ! git clone --quiet https://github.com/eclipse-che/che-operator "$clone_path" \
+    || ! git -C "$clone_path" fetch --quiet origin "pull/${pr_number}/head" \
+    || ! git -C "$clone_path" checkout --quiet --detach "$sha"; then
+    echo "[ERROR] Failed to clone pull request ${pr_number} at commit ${sha}" >&2
+    return 1
+  fi
+
+  echo "$clone_path"
+}
+
+getPullRequestOperatorImage() {
+  local pr_number="$1"
+  local short_sha
+  local arch
+
+  if [[ -z "$pr_number" ]]; then
+    echo "[ERROR] Pull request number is not set" >&2
+    return 1
+  fi
+
+  short_sha=$(getPullRequestShortCommitHash "$pr_number")
+  arch=$(kubectl get nodes -o jsonpath='{.items[0].status.nodeInfo.architecture}')
+
+  case "$arch" in
+    amd64|arm64) ;;
+    *)
+      echo "[ERROR] Unsupported cluster architecture: '${arch}'" >&2
+      return 1
+      ;;
+  esac
+
+  echo "quay.io/eclipse/che-operator:pr-${pr_number}-${short_sha}-${arch}"
+}
+
+
+# Generates chectl templates from the given operator sources and patches the operator image
+# in them. Prints the path to the generated templates.
+# Arguments:
+#   $1 - the operator sources project to generate the templates from
+#   $2 - the operator image to set in the templates
+prepareTemplates() {
+  local source_project="$1"
+  local operator_image="$2"
+  local templates_path
+
+  templates_path=$(mktemp -d "${TMP_DIR}/templates-XXXXXX")
+
+  "${MAKE_BIN}" gen-chectl-tmpl SOURCE_PROJECT="${source_project}" TEMPLATES="${templates_path}" DWO_VERSION="main" >&2
+  yq -riSY '.spec.template.spec.containers[0].image = "'${operator_image}'"' "${templates_path}/che-operator/kubernetes/operator.yaml" >&2
+  yq -riSY '.spec.template.spec.containers[0].imagePullPolicy = "IfNotPresent"' "${templates_path}/che-operator/kubernetes/operator.yaml" >&2
+
+  echo "${templates_path}"
+}
+
+# Downloads the chectl binary into "${TMP_DIR}/chectl-<channel>-<version>"
+# and prints the path to the directory containing the chectl executable ('bin'),
+# e.g. "${TMP_DIR}/chectl-stable-latest-XXXXXX/chectl/bin". Invoke chectl as "<dir>/run".
+# Arguments:
+#   $1 - channel: 'stable' or 'next'. Stable releases have semver tags, e.g. '7.125.0';
+#       nightly 'next' releases have timestamped tags.
+#   $2 - version: 'latest' or 'previous' release of the channel.
+# Releases are taken from https://github.com/che-incubator/chectl.
+downloadCheCtl() {
+  local channel="$1"
+  local version="$2"
+  local platform
+  local releases
+  local tag
+  local download_dir
+
+  if [[ -z "$channel" ]]; then
+    echo "[ERROR] chectl channel is not set" >&2
+    return 1
+  fi
+
+  if [[ -z "$version" ]]; then
+    echo "[ERROR] chectl version is not set" >&2
+    return 1
+  fi
+
+  case "$(uname -s)/$(uname -m)" in
+    Linux/x86_64) platform="linux-x64" ;;
+    Linux/aarch64) platform="linux-arm64" ;;
+    Darwin/arm64) platform="darwin-arm64" ;;
+    Darwin/x86_64) platform="darwin-x64" ;;
+    *)
+      echo "[ERROR] Unsupported platform for chectl download: $(uname -s)/$(uname -m)" >&2
+      return 1
+      ;;
+  esac
+
+  local curl_args=(-fsSL)
+  if [[ -n "${GITHUB_TOKEN:-}" ]]; then
+    curl_args+=(-H "Authorization: Bearer ${GITHUB_TOKEN}")
+  fi
+
+  if ! releases=$(curl "${curl_args[@]}" "https://api.github.com/repos/che-incubator/chectl/releases?per_page=100"); then
+    echo "[ERROR] Failed to list chectl releases" >&2
+    return 1
+  fi
+
+  case "$channel" in
+    stable)
+      tag=$(echo "$releases" | grep -o '"tag_name": *"[0-9]*\.[0-9]*\.[0-9]*"' | grep -o '[0-9]*\.[0-9]*\.[0-9]*' | sort -rV)
+      ;;
+    next)
+      tag=$(echo "$releases" | grep -o '"tag_name": *"[0-9]\{10,\}"' | grep -o '[0-9]\{10,\}' | sort -r)
+      ;;
+    *)
+      echo "[ERROR] Unknown chectl channel: '${channel}'. Must be 'stable' or 'next'." >&2
+      return 1
+      ;;
+  esac
+
+  case "$version" in
+    latest) tag=$(echo "$tag" | head -1) ;;
+    previous) tag=$(echo "$tag" | sed -n 2p) ;;
+    *)
+      echo "[ERROR] Unknown chectl version: '${version}'. Must be 'latest' or 'previous'." >&2
+      return 1
+      ;;
+  esac
+
+  if [[ -z "$tag" ]]; then
+    echo "[ERROR] Failed to detect the chectl ${version} ${channel} release" >&2
+    return 1
+  fi
+
+  download_dir=$(mktemp -d "${TMP_DIR}/chectl-${channel}-${version}-XXXXXX")
+
+  echo "[INFO] Downloading chectl ${tag} (${channel} ${version}, ${platform}) from che-incubator/chectl releases to ${download_dir}" >&2
+
+  if ! curl -fsSL -o "${download_dir}/chectl.tar.gz" \
+    "https://github.com/che-incubator/chectl/releases/download/${tag}/chectl-${platform}.tar.gz"; then
+    echo "[ERROR] Failed to download chectl ${tag} for platform ${platform}" >&2
+    return 1
+  fi
+
+  if ! tar -xzf "${download_dir}/chectl.tar.gz" -C "$download_dir"; then
+    echo "[ERROR] Failed to unpack chectl ${tag}" >&2
+    return 1
+  fi
+  rm -f "${download_dir}/chectl.tar.gz"
+
+  local chectl_bin_dir
+  chectl_bin_dir=$(dirname "$(find "$download_dir" -name chectl -type f | head -1)")
+  if [[ ! -x "${chectl_bin_dir}/run" ]]; then
+    echo "[ERROR] chectl executable not found in the chectl ${tag} archive" >&2
+    return 1
+  fi
+  chmod +x "${chectl_bin_dir}/chectl" "${chectl_bin_dir}/run"
+
+  echo "[INFO] chectl ${tag} downloaded to $(dirname ${chectl_bin_dir})" >&2
+
+  echo "$chectl_bin_dir"
+}
+
+buildOperatorImageAndLoadToMinikube() {
+  docker build -t "${TEST_OPERATOR_IMAGE}" -f "${REPO_ROOT}/Dockerfile" --build-arg SKIP_TESTS=true "${REPO_ROOT}"
+  docker save "${TEST_OPERATOR_IMAGE}" > /tmp/operator.tar
+
+  eval $(minikube docker-env) && docker load -i  /tmp/operator.tar && rm  /tmp/operator.tar
+}
