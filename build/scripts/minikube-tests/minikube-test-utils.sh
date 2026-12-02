@@ -154,6 +154,7 @@ installDevWorkspaceOperator() {
   dwo_version=$(getDevWorkspaceOperatorVersion "${source_project}") || return 1
   echo "[INFO] Installing DevWorkspace Operator '${dwo_version}' declared in ${source_project}/go.mod" >&2
 
+  kubectl create namespace ${DEVWORKSPACE_OPERATOR_NAMESPACE}
   kubectl apply -f "https://raw.githubusercontent.com/devfile/devworkspace-operator/${dwo_version}/deploy/deployment/kubernetes/combined.yaml"
   "${MAKE_BIN}" wait-devworkspace-running NAMESPACE="devworkspace-controller" >&2
 }

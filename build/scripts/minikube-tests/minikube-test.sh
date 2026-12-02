@@ -38,6 +38,7 @@ fi
 
 export TEST_OPERATOR_IMAGE="test/che-operator:test"
 export OPERATOR_NAMESPACE="eclipse-che"
+export DEVWORKSPACE_OPERATOR_NAMESPACE="devworkspace-controller"
 
 init() {
   FROM="none"
