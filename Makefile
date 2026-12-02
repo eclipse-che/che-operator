@@ -918,7 +918,7 @@ wait-eclipseche-reconciled: SHELL := /bin/bash
 wait-eclipseche-reconciled: ## Wait until Eclipse Che is reconciled
 	echo "[INFO] Waiting for the CheCluster reconciliation"
 
-	deadline=$$((SECONDS + 600))
+	deadline=$$((SECONDS + 1200))
 	pods=""
 
 	while (( SECONDS < deadline )); do
