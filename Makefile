@@ -918,19 +918,19 @@ wait-eclipseche-reconciled: SHELL := /bin/bash
 wait-eclipseche-reconciled: ## Wait until Eclipse Che is reconciled
 	echo "[INFO] Waiting for the CheCluster reconciliation"
 
-	deadline=$$((SECONDS + 60))
+	deadline=$$((SECONDS + 600))
 	pods=""
 
 	while (( SECONDS < deadline )); do
-		pods=$$(oc get pod \
+		pods=$$($(K8S_CLI) get pod \
 			-l "app.kubernetes.io/component=che-operator" \
 			-n "$(NAMESPACE)" \
 			-o jsonpath='{.items[*].metadata.name}' 2>/dev/null) || pods=""
 
 		# Avoid grep -q: with pipefail, an early grep exit can cause
-		# oc logs to fail with SIGPIPE.
+		# CLI logs to fail with SIGPIPE.
 		if [[ $$(wc -w <<< "$$pods") -eq 1 ]] && \
-			oc logs "$$pods" -n "$(NAMESPACE)" 2>/dev/null | \
+			$(K8S_CLI) logs "$$pods" -n "$(NAMESPACE)" 2>/dev/null | \
 			grep "Successfully reconciled" >/dev/null; then
 			echo "[INFO] CheCluster successfully reconciled"
 			exit 0
@@ -940,36 +940,5 @@ wait-eclipseche-reconciled: ## Wait until Eclipse Che is reconciled
 	done
 
 	echo "[ERROR] Timed out waiting for the CheCluster reconciliation"
-
-	echo "[DEBUG] Che operator pods: '$${pods:-<none>}'"
-	if [[ -n "$$pods" ]]; then
-		echo "[DEBUG] Che operator pod status:"
-		oc get pod $$pods -n "$(NAMESPACE)" -o wide 2>&1 || true
-		echo "[DEBUG] Last 50 lines of the che operator logs:"
-		oc logs "$$pods" -n "$(NAMESPACE)" --tail=50 2>&1 || true
-	else
-		echo "[DEBUG] No che operator pod found with the 'app.kubernetes.io/component=che-operator' label"
-		echo "[DEBUG] namespace $(NAMESPACE)"
-		kubectl get pods -n $(NAMESPACE) --show-labels
-	fi
-
-	echo "[DEBUG] CheCluster resources in the '$(NAMESPACE)' namespace:"
-	oc get checluster -n "$(NAMESPACE)" -o wide 2>&1 || true
-
-	checluster_name=$$(oc get checluster -n "$(NAMESPACE)" -o jsonpath='{.items[0].metadata.name}' 2>/dev/null) || checluster_name=""
-	if [[ -n "$$checluster_name" ]]; then
-		echo "[DEBUG] CheCluster '$$checluster_name' conditions:"
-		oc get checluster "$$checluster_name" -n "$(NAMESPACE)" -o jsonpath='{.status.conditions}' 2>&1 || true
-		echo
-		echo "[DEBUG] CheCluster '$$checluster_name' phase, reason and message:"
-		oc get checluster "$$checluster_name" -n "$(NAMESPACE)" \
-			-o jsonpath='phase={.status.chePhase}{"\n"}reason={.status.reason}{"\n"}message={.status.message}{"\n"}' 2>&1 || true
-	fi
-
-	echo "[DEBUG] Pods in the '$(NAMESPACE)' namespace:"
-	oc get pods -n "$(NAMESPACE)" -o wide 2>&1 || true
-
-	echo "[DEBUG] Warning events in the '$(NAMESPACE)' namespace:"
-	oc get events -n "$(NAMESPACE)" --field-selector type=Warning 2>&1 | tail -30 || true
 
 	exit 1

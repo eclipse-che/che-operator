@@ -25,7 +25,6 @@ trap 'rm -rf "$TMP_DIR"; catchFinish' EXIT
 # See chectl/src/tasks/installers/dex-installer.ts:
 export DEX_CLIENT_ID="eclipse-che"
 export DEX_CLIENT_SECRET="EclipseChe"
-export DEX_PASSWORD_HASH='$2a$12$Cnptj8keBvBFuQkNebteYuGHnZRNKT6MivLrGmFRaTxrlyfEAOrSa'
 export IDENTITY_PROVIDER_URL="http://dex.dex:5556"
 export TEST_OPERATOR_IMAGE="test/che-operator:test"
 
@@ -41,6 +40,17 @@ fi
 
 installDex() {
   echo "[INFO] Installing Dex"
+
+  # The admin user's password hash is a '{{DEX_PASSWORD_HASH}}' placeholder in the Dex
+  # ConfigMap template. Reuse a real bcrypt hash of an existing staticPasswords user
+  # from the same template. The template cannot be parsed with yq since the
+  # unrendered placeholders break the YAML syntax, hence the grep.
+  DEX_PASSWORD_HASH=$(grep -o '\$2[aby]\$[^"[:space:]]*' "${CHECTL_ROOT}/resources/dex/configmap.yaml" | head -n1)
+  if [[ -z "${DEX_PASSWORD_HASH}" ]]; then
+    echo "[ERROR] No bcrypt password hash found in ${CHECTL_ROOT}/resources/dex/configmap.yaml" >&2
+    return 1
+  fi
+  export DEX_PASSWORD_HASH
 
   local dex_dir="${TMP_DIR}/dex"
   cp -r "${CHECTL_ROOT}/resources/dex" "${dex_dir}"
