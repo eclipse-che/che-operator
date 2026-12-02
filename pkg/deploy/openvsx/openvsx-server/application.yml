@@ -76,6 +76,8 @@ ovsx:
     enabled: false
   redis:
     enabled: false
+  access-token:
+    expiration: 0
   integrity:
     key-pair: create
   registry:
