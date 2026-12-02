@@ -233,13 +233,14 @@ checkPrerequisites() {
   fi
 }
 
-# Installs the DevWorkspace Operator at the version declared in the go.mod of the
-# given operator sources, unless the '--skip-dwo' option is set.
 installDevWorkspaceOperatorIfNotSkipped() {
   if [[ "${SKIP_DWO}" == "true" ]]; then
     echo "[INFO] Skipping the DevWorkspace Operator installation"
     return 0
   fi
+
+  CHECTL_FLAGS+=(--skip-cert-manager)
+  $MAKE_BIN install-certmgr
 
   installDevWorkspaceOperator "$1"
 }
