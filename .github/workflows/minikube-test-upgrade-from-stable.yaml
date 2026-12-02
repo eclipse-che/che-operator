@@ -10,11 +10,12 @@
 #   Red Hat, Inc. - initial API and implementation
 #
 
-name: Upgrade stable to next
+name: Upgrade from stable
 on:
   pull_request:
     branches:
       - main
+      - 7.*
 jobs:
   upgrade-stable-to-next-on-minikube:
     runs-on: ubuntu-24.04
@@ -30,10 +31,8 @@ jobs:
         minikube-version: v1.37.0
     - name: Install yq
       run: sudo pip install yq
-    - name: Install chectl
-      run: bash <(curl -sL https://che-incubator.github.io/chectl/install.sh) --channel=next
     - name: Run tests
-      run: /bin/bash build/scripts/minikube-tests/minikube-test-stable-to-next.sh
+      run: /bin/bash build/scripts/minikube-tests/minikube-test-stable-to-sources.sh
       env:
         "GITHUB_TOKEN": "${{ secrets.GITHUB_TOKEN }}"
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

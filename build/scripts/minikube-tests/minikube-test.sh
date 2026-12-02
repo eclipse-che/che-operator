@@ -101,10 +101,10 @@ init() {
     exit 1
   fi
 
-  CHECTL_FLAGS=(--k8spodwaittimeout=6000000 --k8spodreadytimeout=6000000)
-  if [[ "${SKIP_DWO}" == "true" ]]; then
-    CHECTL_FLAGS+=(--skip-devworkspace-operator)
-  fi
+  # The DevWorkspace Operator is always installed by this script at the version
+  # declared in the go.mod of the installed operator sources, so chectl never
+  # installs its own bundled one.
+  CHECTL_FLAGS=(--k8spodwaittimeout=6000000 --k8spodreadytimeout=6000000 --skip-devworkspace-operator)
 
   if [[ -n "${CHECLUSTER_PATCH}" ]]; then
     CHECTL_FLAGS+=(--che-operator-cr-patch-yaml "${CHECLUSTER_PATCH}")
@@ -233,6 +233,17 @@ checkPrerequisites() {
   fi
 }
 
+# Installs the DevWorkspace Operator at the version declared in the go.mod of the
+# given operator sources, unless the '--skip-dwo' option is set.
+installDevWorkspaceOperatorIfNotSkipped() {
+  if [[ "${SKIP_DWO}" == "true" ]]; then
+    echo "[INFO] Skipping the DevWorkspace Operator installation"
+    return 0
+  fi
+
+  installDevWorkspaceOperator "$1"
+}
+
 installFromNext() {
   local chectl_bin
 
@@ -241,6 +252,8 @@ installFromNext() {
   else
     chectl_bin=$(downloadCheCtl next latest)
   fi
+
+  installDevWorkspaceOperatorIfNotSkipped "${REPO_ROOT}"
 
   "${chectl_bin}/run" server:deploy -p minikube "${CHECTL_FLAGS[@]}"
 }
@@ -253,6 +266,8 @@ installFromStable() {
   else
     chectl_bin=$(downloadCheCtl stable latest)
   fi
+
+  installDevWorkspaceOperatorIfNotSkipped "${REPO_ROOT}"
 
   "${chectl_bin}/run" server:deploy -p minikube "${CHECTL_FLAGS[@]}"
 }
@@ -267,6 +282,8 @@ installFromPullRequest() {
   pr_clone_path=$(clonePullRequestRepository "$FROM_PR_NUMBER")
   templates_path=$(prepareTemplates "${pr_clone_path}" "${operator_image}")
 
+  installDevWorkspaceOperatorIfNotSkipped "${pr_clone_path}"
+
   chectl_bin=$(downloadCheCtl next latest)
   "${chectl_bin}/run" server:deploy -p minikube "${CHECTL_FLAGS[@]}" --templates "${templates_path}"
 }
@@ -277,6 +294,8 @@ installFromSources() {
 
   buildOperatorImageAndLoadToMinikube
   templates_path=$(prepareTemplates "${REPO_ROOT}" "${TEST_OPERATOR_IMAGE}")
+
+  installDevWorkspaceOperatorIfNotSkipped "${REPO_ROOT}"
 
   chectl_bin=$(downloadCheCtl next latest)
   "${chectl_bin}/run" server:deploy -p minikube "${CHECTL_FLAGS[@]}" --templates "${templates_path}"

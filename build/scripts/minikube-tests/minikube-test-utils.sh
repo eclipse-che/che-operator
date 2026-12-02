@@ -98,6 +98,29 @@ getPullRequestOperatorImage() {
 }
 
 
+# Returns the DevWorkspace Operator ref to install for the given operator sources:
+# the 'github.com/devfile/devworkspace-operator' version declared in go.mod.
+# A released semver tag (e.g. 'v1.1.0') is returned as is (stable); any other
+# version (a pre-release, pseudo-version etc.) maps to 'main' (next).
+# Arguments:
+#   $1 - the operator sources project with the go.mod to read
+getDevWorkspaceOperatorVersion() {
+  local source_project="$1"
+  local version
+
+  version=$(grep -E '^[[:space:]]+github\.com/devfile/devworkspace-operator ' "${source_project}/go.mod" | awk '{print $2}')
+  if [[ -z "${version}" ]]; then
+    echo "[ERROR] Failed to find the 'github.com/devfile/devworkspace-operator' dependency in ${source_project}/go.mod" >&2
+    return 1
+  fi
+
+  if [[ "${version}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    echo "${version}"
+  else
+    echo "main"
+  fi
+}
+
 # Generates chectl templates from the given operator sources and patches the operator image
 # in them. Prints the path to the generated templates.
 # Arguments:
@@ -107,14 +130,32 @@ prepareTemplates() {
   local source_project="$1"
   local operator_image="$2"
   local templates_path
+  local dwo_version
 
   templates_path=$(mktemp -d "${TMP_DIR}/templates-XXXXXX")
 
-  "${MAKE_BIN}" gen-chectl-tmpl SOURCE_PROJECT="${source_project}" TEMPLATES="${templates_path}" DWO_VERSION="main" >&2
+  dwo_version=$(getDevWorkspaceOperatorVersion "${source_project}") || return 1
+  "${MAKE_BIN}" gen-chectl-tmpl SOURCE_PROJECT="${source_project}" TEMPLATES="${templates_path}" DWO_VERSION="${dwo_version}" >&2
   yq -riSY '.spec.template.spec.containers[0].image = "'${operator_image}'"' "${templates_path}/che-operator/kubernetes/operator.yaml" >&2
   yq -riSY '.spec.template.spec.containers[0].imagePullPolicy = "IfNotPresent"' "${templates_path}/che-operator/kubernetes/operator.yaml" >&2
 
   echo "${templates_path}"
+}
+
+# Installs the DevWorkspace Operator at the version declared in the go.mod of the
+# given operator sources by applying the Kubernetes resources of the matching
+# devworkspace-operator tag ('main' for unreleased versions).
+# Arguments:
+#   $1 - the operator sources project with the go.mod to read
+installDevWorkspaceOperator() {
+  local source_project="$1"
+  local dwo_version
+
+  dwo_version=$(getDevWorkspaceOperatorVersion "${source_project}") || return 1
+  echo "[INFO] Installing DevWorkspace Operator '${dwo_version}' declared in ${source_project}/go.mod" >&2
+
+  kubectl apply -f "https://raw.githubusercontent.com/devfile/devworkspace-operator/${dwo_version}/deploy/deployment/kubernetes/combined.yaml"
+  "${MAKE_BIN}" wait-devworkspace-running NAMESPACE="devworkspace-controller" >&2
 }
 
 # Downloads the chectl binary into "${TMP_DIR}/chectl-<channel>-<version>"
