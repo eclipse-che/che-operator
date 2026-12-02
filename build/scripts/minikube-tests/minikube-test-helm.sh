@@ -65,6 +65,15 @@ installDex() {
     rm -f "${dex_dir}/${file}.bak"
   done
 
+  # Fail early if a chectl release renames the placeholders, instead of
+  # applying templates with unrendered '{{...}}' values.
+  for file in configmap.yaml ingress.yaml; do
+    if grep -q '{{' "${dex_dir}/${file}"; then
+      echo "[ERROR] Unrendered chectl placeholders remain in ${dex_dir}/${file}" >&2
+      return 1
+    fi
+  done
+
   # chectl sets the Dex certificate DNS names programmatically,
   # see 'Create Certificates' task in chectl/src/tasks/installers/dex-installer.ts
   yq -riY ".spec.dnsNames = [\"dex.${DOMAIN}\", \"*.dex.${DOMAIN}\"]" "${dex_dir}/certificate.yaml"
@@ -107,9 +116,16 @@ configureMinikubeApiServer() {
     --extra-config=apiserver.oidc-username-prefix=- \
     --extra-config=apiserver.oidc-groups-claim=groups
 
-  # Give the API server time to restart before waiting on its pod
-  sleep 30s
-  kubectl wait --for=condition=Ready pods -l component=kube-apiserver -n kube-system --timeout=600s
+  # The API server restarts asynchronously; retry the wait until the deadline,
+  # since the first attempts may fail to connect before it is back up.
+  local deadline=$((SECONDS + 600))
+  until kubectl wait --for=condition=Ready pods -l component=kube-apiserver -n kube-system --timeout=30s; do
+    if (( SECONDS >= deadline )); then
+      echo "[ERROR] Timed out waiting for the kube-apiserver pod to become Ready" >&2
+      return 1
+    fi
+    sleep 5
+  done
 }
 
 prepareHelmCharts() {
@@ -143,14 +159,17 @@ runTest() {
   configureMinikubeApiServer
   prepareHelmCharts
 
+  # Move the CheCluster CR template out of the chart before the install, so
+  # 'helm install' does not render it with empty networking values. The CR is
+  # applied below, patched with the test values.
+  local checluster_template="templates/org_v2_checluster.yaml"
+  mv "${HELMCHART_DIR}/${checluster_template}" "${TMP_DIR}/org_v2_checluster.yaml"
+
   helm install che "${HELMCHART_DIR}" \
     --create-namespace \
     --namespace "${NAMESPACE}"
 
   kubectl wait --for=condition=Available deployment/che-operator -n "${NAMESPACE}" --timeout=600s
-
-  local checluster_template="templates/org_v2_checluster.yaml"
-  mv "${HELMCHART_DIR}/${checluster_template}" "${TMP_DIR}/org_v2_checluster.yaml"
 
   # Apply the test CheCluster CR patch on top of the chart template
   local checluster_patch="${REPO_ROOT}/build/scripts/minikube-tests/minikube-checluster-patch.yaml"

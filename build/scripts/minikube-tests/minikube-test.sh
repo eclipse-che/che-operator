@@ -102,11 +102,7 @@ init() {
     exit 1
   fi
 
-  # The DevWorkspace Operator is always installed by this script at the version
-  # declared in the go.mod of the installed operator sources, so chectl never
-  # installs its own bundled one.
-  CHECTL_FLAGS=(--k8spodwaittimeout=6000000 --k8spodreadytimeout=6000000 --skip-devworkspace-operator)
-
+  CHECTL_FLAGS=(--k8spodwaittimeout=6000000 --k8spodreadytimeout=6000000 --skip-devworkspace-operator --skip-cert-manager)
   if [[ -n "${CHECLUSTER_PATCH}" ]]; then
     CHECTL_FLAGS+=(--che-operator-cr-patch-yaml "${CHECLUSTER_PATCH}")
   fi
@@ -240,7 +236,6 @@ installDevWorkspaceOperatorIfNotSkipped() {
     return 0
   fi
 
-  CHECTL_FLAGS+=(--skip-cert-manager)
   $MAKE_BIN install-certmgr
 
   installDevWorkspaceOperator "$1"
@@ -255,7 +250,10 @@ installFromNext() {
     chectl_bin=$(downloadCheCtl next latest)
   fi
 
-  installDevWorkspaceOperatorIfNotSkipped "${REPO_ROOT}"
+  if [[ "${SKIP_DWO}" != "true" ]]; then
+    $MAKE_BIN install-certmgr
+    $MAKE_BIN install-devworkspace CHANNEL="next"
+  fi
 
   "${chectl_bin}/run" server:deploy -p minikube "${CHECTL_FLAGS[@]}"
 }
@@ -269,7 +267,10 @@ installFromStable() {
     chectl_bin=$(downloadCheCtl stable latest)
   fi
 
-  installDevWorkspaceOperatorIfNotSkipped "${REPO_ROOT}"
+  if [[ "${SKIP_DWO}" != "true" ]]; then
+    $MAKE_BIN install-certmgr
+    $MAKE_BIN install-devworkspace CHANNEL="fast"
+  fi
 
   "${chectl_bin}/run" server:deploy -p minikube "${CHECTL_FLAGS[@]}"
 }
@@ -284,7 +285,10 @@ installFromPullRequest() {
   pr_clone_path=$(clonePullRequestRepository "$FROM_PR_NUMBER")
   templates_path=$(prepareTemplates "${pr_clone_path}" "${operator_image}")
 
-  installDevWorkspaceOperatorIfNotSkipped "${pr_clone_path}"
+  if [[ "${SKIP_DWO}" != "true" ]]; then
+    $MAKE_BIN install-certmgr
+    installDevWorkspaceOperator "${pr_clone_path}"
+  fi
 
   chectl_bin=$(downloadCheCtl next latest)
   "${chectl_bin}/run" server:deploy -p minikube "${CHECTL_FLAGS[@]}" --templates "${templates_path}"
@@ -297,7 +301,10 @@ installFromSources() {
   buildOperatorImageAndLoadToMinikube
   templates_path=$(prepareTemplates "${REPO_ROOT}" "${TEST_OPERATOR_IMAGE}")
 
-  installDevWorkspaceOperatorIfNotSkipped "${REPO_ROOT}"
+  if [[ "${SKIP_DWO}" != "true" ]]; then
+    $MAKE_BIN install-certmgr
+    installDevWorkspaceOperator "${REPO_ROOT}"
+  fi
 
   chectl_bin=$(downloadCheCtl next latest)
   "${chectl_bin}/run" server:deploy -p minikube "${CHECTL_FLAGS[@]}" --templates "${templates_path}"

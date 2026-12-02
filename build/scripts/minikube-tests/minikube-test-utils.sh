@@ -83,7 +83,7 @@ getPullRequestOperatorImage() {
     return 1
   fi
 
-  short_sha=$(getPullRequestShortCommitHash "$pr_number")
+  short_sha=$(getPullRequestShortCommitHash "$pr_number") || return 1
   arch=$(kubectl get nodes -o jsonpath='{.items[0].status.nodeInfo.architecture}')
 
   case "$arch" in
@@ -152,11 +152,11 @@ installDevWorkspaceOperator() {
   local dwo_version
 
   dwo_version=$(getDevWorkspaceOperatorVersion "${source_project}") || return 1
-  echo "[INFO] Installing DevWorkspace Operator '${dwo_version}' declared in ${source_project}/go.mod" >&2
+  echo "[INFO] Installing DevWorkspace Operator '${dwo_version}' declared in ${source_project}/go.mod"
 
-  kubectl create namespace ${DEVWORKSPACE_OPERATOR_NAMESPACE}
+  kubectl create namespace "${DEVWORKSPACE_OPERATOR_NAMESPACE}" --dry-run=client -o yaml | kubectl apply -f -
   kubectl apply -f "https://raw.githubusercontent.com/devfile/devworkspace-operator/${dwo_version}/deploy/deployment/kubernetes/combined.yaml"
-  "${MAKE_BIN}" wait-devworkspace-running NAMESPACE="devworkspace-controller" >&2
+  "${MAKE_BIN}" wait-devworkspace-running NAMESPACE="${DEVWORKSPACE_OPERATOR_NAMESPACE}"
 }
 
 # Downloads the chectl binary into "${TMP_DIR}/chectl-<channel>-<version>"
