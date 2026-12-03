@@ -86,21 +86,23 @@ declare -A replaced_modules=(
   ["go.opencensus.io v0.24.0"]="census-instrumentation/opencensus-go b1a01ee95db0e690d91d7193d037447816fae4c5"
   # https://github.com/go-git/go-git/commit/3eeb238da61eb9c7a324f3ee04f990ce89175642
   ["github.com/go-git/go-git/v5 v5.19.2"]="github.com/go-git/go-git 3eeb238da61eb9c7a324f3ee04f990ce89175642"
-  # https://github.com/grpc-ecosystem/grpc-health-probe/commit/4c1166871b61363793f1c29a00de3046f1505a01
-  ["github.com/grpc-ecosystem/grpc-health-probe v0.4.45"]="github.com/grpc-ecosystem/grpc-health-probe 4c1166871b61363793f1c29a00de3046f1505a01"
   # https://github.com/miekg/pkcs11/commit/b7c7893ab1a71197aabf7c9c9ff069644f1714c3
   ["github.com/miekg/pkcs11 v1.1.2"]="github.com/miekg/pkcs11 b7c7893ab1a71197aabf7c9c9ff069644f1714c3"
-  # https://github.com/operator-framework/operator-registry/commit/4bf3823b24386a1061188b2907d2a62d5e63d167
-  ["github.com/operator-framework/operator-registry v1.64.0"]="github.com/operator-framework/operator-registry 4bf3823b24386a1061188b2907d2a62d5e63d167"
   # https://github.com/redis/go-redis/commit/0a836fb24c808795dfa561ddfdba613e6b4961ea
   ["github.com/redis/go-redis/extra/rediscmd/v9 v9.17.3"]="github.com/redis/go-redis/extra/rediscmd/v9 0a836fb24c808795dfa561ddfdba613e6b4961ea"
   ["github.com/redis/go-redis/extra/redisotel/v9 v9.17.3"]="github.com/redis/go-redis/extra/rediscmd/v9 0a836fb24c808795dfa561ddfdba613e6b4961ea"
-  # https://github.com/open-telemetry/opentelemetry-go-contrib/commit/a89d958e7a2575cf539ffca09657cfd90821d6e4
-  ["go.opentelemetry.io/contrib/exporters/autoexport v0.65.0"]="open-telemetry/opentelemetry-go-contrib a89d958e7a2575cf539ffca09657cfd90821d6e4"
+  # https://github.com/open-telemetry/opentelemetry-go-contrib/commit/d8dabf67361a4619c353ad0637432f3d0d16ba63
+  ["go.opentelemetry.io/contrib/exporters/autoexport v0.67.0"]="open-telemetry/opentelemetry-go-contrib d8dabf67361a4619c353ad0637432f3d0d16ba63"
   # https://github.com/open-telemetry/opentelemetry-go-contrib/commit/c8a87a60ba1b3374fd16df11fc3eeae6c41abbc9
   ["go.opentelemetry.io/contrib/bridges/prometheus v0.70.0"]="open-telemetry/opentelemetry-go-contrib c8a87a60ba1b3374fd16df11fc3eeae6c41abbc9"
-  # https://github.com/open-telemetry/opentelemetry-go/commit/a3a5317c5caed1656fb5b301b66dfeb3c4c944e0
-  ["go.opentelemetry.io/otel/exporters/prometheus v0.62.0"]="open-telemetry/opentelemetry-go a3a5317c5caed1656fb5b301b66dfeb3c4c944e0"
+  # https://github.com/open-telemetry/opentelemetry-go/commit/a3941ff595235e952774f0a581c7655bec93b0ab
+  ["go.opentelemetry.io/otel/exporters/prometheus v0.64.0"]="open-telemetry/opentelemetry-go a3941ff595235e952774f0a581c7655bec93b0ab"
+  # https://github.com/open-telemetry/opentelemetry-go/commit/66cfc9520e205b7d450183532772401bc2b6674c
+  ["go.opentelemetry.io/otel v1.47.0"]="open-telemetry/opentelemetry-go 66cfc9520e205b7d450183532772401bc2b6674c"
+  ["go.opentelemetry.io/otel/log v1.47.0"]="open-telemetry/opentelemetry-go 66cfc9520e205b7d450183532772401bc2b6674c"
+  ["go.opentelemetry.io/otel/metric v1.47.0"]="open-telemetry/opentelemetry-go 66cfc9520e205b7d450183532772401bc2b6674c"
+  ["go.opentelemetry.io/otel/sdk v1.47.0"]="open-telemetry/opentelemetry-go 66cfc9520e205b7d450183532772401bc2b6674c"
+  ["go.opentelemetry.io/otel/trace v1.47.0"]="open-telemetry/opentelemetry-go 66cfc9520e205b7d450183532772401bc2b6674c"
   # https://github.com/open-telemetry/opentelemetry-go/commit/93a693edeed0e07ce5ebd1dfe67af42d1e2055d8
   ["go.opentelemetry.io/otel/metric/x v0.67.0"]="open-telemetry/opentelemetry-go 93a693edeed0e07ce5ebd1dfe67af42d1e2055d8"
   # https://github.com/GoogleCloudPlatform/opentelemetry-operations-go/commit/059f723244364dd67f86051b38d67c66094651bd
@@ -109,24 +111,29 @@ declare -A replaced_modules=(
   ["github.com/sirupsen/logrus v1.10.2"]="github.com/sirupsen/logrus 6d6a132bc03324d4ceb78e1b927f995d014cda20"
   # https://github.com/grpc/grpc-go/commit/030ee8becb20ce4315d6bf2dfa26bdd876169dc4
   ["google.golang.org/grpc v1.83.2"]="grpc/grpc-go 030ee8becb20ce4315d6bf2dfa26bdd876169dc4"
-  # https://github.com/kubernetes/api/commit/34b5cc4a2603a1cdcad4aced5c83808fb7df7bb8
-  ["k8s.io/api v0.37.0"]="kubernetes/api 34b5cc4a2603a1cdcad4aced5c83808fb7df7bb8"
-  # https://github.com/kubernetes/apimachinery/commit/7164e39885ced1e843757da6423a337f6eae75f7
-  ["k8s.io/apimachinery v0.37.0"]="kubernetes/apimachinery 7164e39885ced1e843757da6423a337f6eae75f7"
-  # https://github.com/kubernetes/apiserver/commit/4d85a6646b05a5a592882f0ac459b2de87431219
-  ["k8s.io/apiserver v0.37.0"]="kubernetes/apiserver 4d85a6646b05a5a592882f0ac459b2de87431219"
-  # https://github.com/kubernetes/client-go/commit/28076445520055420e3be4255b4cd27fd19df1f9
-  ["k8s.io/client-go v0.37.0"]="kubernetes/client-go 28076445520055420e3be4255b4cd27fd19df1f9"
-  # https://github.com/kubernetes/utils/commit/cf1189d6abe3a7522bbd54a1bc1068a0a56011c8
-  ["k8s.io/utils v0.0.0-20260707023825-cf1189d6abe3"]="kubernetes/utils cf1189d6abe3a7522bbd54a1bc1068a0a56011c8"
+  # https://github.com/docker/go-connections/commit/7997b0f0ac81b5b26ad7d3d2c02ca2e8fbc6c7d9
+  ["github.com/docker/go-connections v0.7.0"]="github.com/docker/go-connections 7997b0f0ac81b5b26ad7d3d2c02ca2e8fbc6c7d9"
+  # https://github.com/itchyny/timefmt-go/commit/304aadfb6e66a95a517f9a31011f4887ac138549
+  ["github.com/itchyny/timefmt-go v0.1.8"]="github.com/itchyny/timefmt-go 304aadfb6e66a95a517f9a31011f4887ac138549"
+  # https://github.com/onsi/gomega/commit/c933817422c6e533357f6e1171585e7a07d5aeba
+  ["github.com/onsi/gomega v1.44.0"]="github.com/onsi/gomega c933817422c6e533357f6e1171585e7a07d5aeba"
+  # https://github.com/vbatts/tar-split/commit/f42090b399874d8a529f38adbd798419997a92a3
+  ["github.com/vbatts/tar-split v0.12.3"]="github.com/vbatts/tar-split f42090b399874d8a529f38adbd798419997a92a3"
+  # https://github.com/etcd-io/bbolt/commit/e7a8b2dd498494a3766ba24dd94d3509e5588485
+  ["go.etcd.io/bbolt v1.5.0"]="etcd-io/bbolt e7a8b2dd498494a3766ba24dd94d3509e5588485"
+  # https://github.com/googleapis/go-genproto/commit/da73d73af1c5183531788b6e26a2d1ce2c9faab7
+  ["google.golang.org/genproto/googleapis/api v0.0.0-20260825221802-da73d73af1c5"]="googleapis/go-genproto da73d73af1c5183531788b6e26a2d1ce2c9faab7"
+  ["google.golang.org/genproto/googleapis/rpc v0.0.0-20260825221802-da73d73af1c5"]="googleapis/go-genproto da73d73af1c5183531788b6e26a2d1ce2c9faab7"
 )
 
 # replaces to have a correct link for clearlydefined.io api request
 declare -A replaced_paths=(
   ["github.com/go-git/go-git"]="go-git/go-git"
-  ["github.com/grpc-ecosystem/grpc-health-probe"]="grpc-ecosystem/grpc-health-probe"
   ["github.com/miekg/pkcs11"]="miekg/pkcs11"
-  ["github.com/operator-framework/operator-registry"]="operator-framework/operator-registry"
+  ["github.com/docker/go-connections"]="docker/go-connections"
+  ["github.com/itchyny/timefmt-go"]="itchyny/timefmt-go"
+  ["github.com/onsi/gomega"]="onsi/gomega"
+  ["github.com/vbatts/tar-split"]="vbatts/tar-split"
   ["github.com/redis/go-redis/extra/rediscmd/v9"]="redis/go-redis"
   ["github.com/redis/go-redis/extra/redisotel/v9"]="redis/go-redis"
   ["github.com/GoogleCloudPlatform/opentelemetry-operations-go"]="googlecloudplatform/opentelemetry-operations-go"
@@ -136,9 +143,13 @@ declare -A replaced_paths=(
 # replaces to have a correct link for clearlydefined.io api request
 declare -A replaced_api_suffix=(
   ["go-git/go-git"]="git/github"
-  ["grpc-ecosystem/grpc-health-probe"]="git/github"
   ["miekg/pkcs11"]="git/github"
-  ["operator-framework/operator-registry"]="git/github"
+  ["docker/go-connections"]="git/github"
+  ["itchyny/timefmt-go"]="git/github"
+  ["onsi/gomega"]="git/github"
+  ["vbatts/tar-split"]="git/github"
+  ["etcd-io/bbolt"]="git/github"
+  ["googleapis/go-genproto"]="git/github"
   ["redis/go-redis"]="git/github"
   ["redis/go-redis"]="git/github"
   ["open-telemetry/opentelemetry-go-contrib"]="git/github"
@@ -159,82 +170,128 @@ declare -A replaced_api_suffix=(
 # License must be checked manually
 # https://clearlydefined.io/harvest
 declare -A ignored_paths=(
+  ["github.com/che-incubator/kubernetes-image-puller-operator"]="Harvesting is in progress"
+  ["github.com/containers/ocicrypt"]="Harvesting is in progress"
   ["github.com/coreos/go-oidc"]="Harvesting is in progress"
   ["github.com/devfile/api/v2"]="Harvesting is in progress"
   ["github.com/devfile/devworkspace-operator"]="Harvesting is in progress"
+  ["github.com/docker/docker-credential-helpers"]="Harvesting is in progress"
   ["github.com/fxamacker/cbor/v2"]="Harvesting is in progress"
+  ["github.com/go-openapi/swag"]="Harvesting is in progress"
   ["github.com/go-openapi/swag/cmdutils"]="Harvesting is in progress"
   ["github.com/go-openapi/swag/fileutils"]="Harvesting is in progress"
-  ["github.com/go-openapi/swag"]="Harvesting is in progress"
   ["github.com/go-openapi/swag/loading"]="Harvesting is in progress"
   ["github.com/go-openapi/swag/mangling"]="Harvesting is in progress"
   ["github.com/go-openapi/swag/netutils"]="Harvesting is in progress"
   ["github.com/go-openapi/swag/stringutils"]="Harvesting is in progress"
   ["github.com/go-openapi/testify/enable/yaml/v2"]="Harvesting is in progress"
   ["github.com/go-openapi/testify/v2"]="Harvesting is in progress"
+  ["github.com/google/cel-go"]="Harvesting is in progress"
+  ["github.com/google/go-containerregistry"]="Harvesting is in progress"
+  ["github.com/grpc-ecosystem/grpc-health-probe"]="Harvesting is in progress"
+  ["github.com/itchyny/gojq"]="Harvesting is in progress"
+  ["github.com/joelanford/ignore"]="Harvesting is in progress"
+  ["github.com/mattn/go-sqlite3"]="Harvesting is in progress"
   ["github.com/onsi/ginkgo/v2"]="Harvesting is in progress"
   ["github.com/openshift/api"]="Harvesting is in progress"
   ["github.com/openshift/client-go"]="Harvesting is in progress"
   ["github.com/openshift/controller-runtime-common"]="Harvesting is in progress"
   ["github.com/openshift/library-go"]="Harvesting is in progress"
-  ["go.etcd.io/bbolt"]="Harvesting is in progress"
+  ["github.com/openshift/osincli"]="Harvesting is in progress"
+  ["github.com/operator-framework/api"]="Harvesting is in progress"
+  ["github.com/operator-framework/operator-lifecycle-manager"]="Harvesting is in progress"
+  ["github.com/operator-framework/operator-registry"]="Harvesting is in progress"
   ["go.etcd.io/etcd/api/v3"]="Harvesting is in progress"
   ["go.etcd.io/etcd/pkg/v3"]="Harvesting is in progress"
   ["go.etcd.io/etcd/server/v3"]="Harvesting is in progress"
   ["go.etcd.io/raft/v3"]="Harvesting is in progress"
   ["go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"]="Harvesting is in progress"
   ["go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"]="Harvesting is in progress"
+  ["go.podman.io/common"]="Harvesting is in progress"
+  ["go.podman.io/image/v5"]="Harvesting is in progress"
+  ["go.podman.io/storage"]="Harvesting is in progress"
+  ["k8s.io/api"]="Harvesting is in progress"
   ["k8s.io/apiextensions-apiserver"]="Harvesting is in progress"
+  ["k8s.io/apimachinery"]="Harvesting is in progress"
+  ["k8s.io/apiserver"]="Harvesting is in progress"
+  ["k8s.io/client-go"]="Harvesting is in progress"
   ["k8s.io/code-generator"]="Harvesting is in progress"
   ["k8s.io/component-base"]="Harvesting is in progress"
   ["k8s.io/gengo/v2"]="Harvesting is in progress"
   ["k8s.io/kms"]="Harvesting is in progress"
   ["k8s.io/kube-aggregator"]="Harvesting is in progress"
   ["k8s.io/streaming"]="Harvesting is in progress"
+  ["k8s.io/utils"]="Harvesting is in progress"
   ["sigs.k8s.io/apiserver-network-proxy/konnectivity-client"]="Harvesting is in progress"
   ["sigs.k8s.io/controller-runtime"]="Harvesting is in progress"
+  ["sigs.k8s.io/controller-tools"]="Harvesting is in progress"
+  ["sigs.k8s.io/kind"]="Harvesting is in progress"
 )
 
 declare -A ignored_paths_licenses=(
+  ["github.com/che-incubator/kubernetes-image-puller-operator"]="EPL-2.0"
+  ["github.com/containers/ocicrypt"]="Apache-2.0"
   ["github.com/coreos/go-oidc"]="Apache-2.0"
   ["github.com/devfile/api/v2"]="Apache-2.0"
   ["github.com/devfile/devworkspace-operator"]="Apache-2.0"
+  ["github.com/docker/docker-credential-helpers"]="MIT"
   ["github.com/fxamacker/cbor/v2"]="MIT"
+  ["github.com/go-openapi/swag"]="Apache-2.0"
   ["github.com/go-openapi/swag/cmdutils"]="Apache-2.0"
   ["github.com/go-openapi/swag/fileutils"]="Apache-2.0"
-  ["github.com/go-openapi/swag"]="Apache-2.0"
   ["github.com/go-openapi/swag/loading"]="Apache-2.0"
   ["github.com/go-openapi/swag/mangling"]="Apache-2.0"
   ["github.com/go-openapi/swag/netutils"]="Apache-2.0"
   ["github.com/go-openapi/swag/stringutils"]="Apache-2.0"
   ["github.com/go-openapi/testify/enable/yaml/v2"]="Apache-2.0"
   ["github.com/go-openapi/testify/v2"]="Apache-2.0"
+  ["github.com/google/cel-go"]="Apache-2.0"
+  ["github.com/google/go-containerregistry"]="Apache-2.0"
+  ["github.com/grpc-ecosystem/grpc-health-probe"]="Apache-2.0"
+  ["github.com/itchyny/gojq"]="MIT"
+  ["github.com/joelanford/ignore"]="Apache-2.0"
+  ["github.com/mattn/go-sqlite3"]="MIT"
   ["github.com/onsi/ginkgo/v2"]="MIT"
   ["github.com/openshift/api"]="Apache-2.0"
   ["github.com/openshift/client-go"]="Apache-2.0"
   ["github.com/openshift/controller-runtime-common"]="Apache-2.0"
   ["github.com/openshift/library-go"]="Apache-2.0"
-  ["go.etcd.io/bbolt"]="MIT"
+  ["github.com/openshift/osincli"]="BSD-3-Clause"
+  ["github.com/operator-framework/api"]="Apache-2.0"
+  ["github.com/operator-framework/operator-lifecycle-manager"]="Apache-2.0"
+  ["github.com/operator-framework/operator-registry"]="Apache-2.0"
   ["go.etcd.io/etcd/api/v3"]="Apache-2.0"
   ["go.etcd.io/etcd/pkg/v3"]="Apache-2.0"
   ["go.etcd.io/etcd/server/v3"]="Apache-2.0"
   ["go.etcd.io/raft/v3"]="Apache-2.0"
   ["go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"]="Apache-2.0"
   ["go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"]="Apache-2.0"
+  ["go.podman.io/common"]="Apache-2.0"
+  ["go.podman.io/image/v5"]="Apache-2.0"
+  ["go.podman.io/storage"]="Apache-2.0"
+  ["k8s.io/api"]="Apache-2.0"
   ["k8s.io/apiextensions-apiserver"]="Apache-2.0"
+  ["k8s.io/apimachinery"]="Apache-2.0"
+  ["k8s.io/apiserver"]="Apache-2.0"
+  ["k8s.io/client-go"]="Apache-2.0"
   ["k8s.io/code-generator"]="Apache-2.0"
   ["k8s.io/component-base"]="Apache-2.0"
   ["k8s.io/gengo/v2"]="Apache-2.0"
   ["k8s.io/kms"]="Apache-2.0"
   ["k8s.io/kube-aggregator"]="Apache-2.0"
   ["k8s.io/streaming"]="Apache-2.0"
+  ["k8s.io/utils"]="Apache-2.0"
   ["sigs.k8s.io/apiserver-network-proxy/konnectivity-client"]="Apache-2.0"
   ["sigs.k8s.io/controller-runtime"]="Apache-2.0"
+  ["sigs.k8s.io/controller-tools"]="Apache-2.0"
+  ["sigs.k8s.io/kind"]="Apache-2.0"
 )
 
 declare -A declared_licenses=(
   # https://github.com/microsoft/hcsshim?tab=MIT-1-ov-file#readme
   ["github.com/Microsoft/hcsshim"]="MIT"
+  # https://github.com/fatih/color?tab=MIT-1-ov-file#readme
+  ["github.com/fatih/color"]="MIT"
 )
 
 ERRORS_FILE=$(mktemp)
