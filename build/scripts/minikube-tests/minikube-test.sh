@@ -26,20 +26,6 @@ fi
 export REPO_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd -P)
 source "${REPO_ROOT}/build/scripts/minikube-tests/minikube-test-utils.sh"
 
-# The Makefile relies on .ONESHELL, which requires GNU make 3.82+.
-# macOS ships GNU make 3.81; a newer one is installed by Homebrew as 'gmake'.
-if [[ -n "${MAKE:-}" ]]; then
-  MAKE_BIN="$MAKE"
-elif command -v gmake &>/dev/null; then
-  MAKE_BIN="gmake"
-else
-  MAKE_BIN="make"
-fi
-
-export TEST_OPERATOR_IMAGE="test/che-operator:test"
-export OPERATOR_NAMESPACE="eclipse-che"
-export DEVWORKSPACE_OPERATOR_NAMESPACE="devworkspace-controller"
-
 init() {
   FROM="none"
   unset FROM_PR_NUMBER

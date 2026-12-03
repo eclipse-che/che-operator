@@ -26,18 +26,6 @@ trap 'rm -rf "$TMP_DIR"; catchFinish' EXIT
 export DEX_CLIENT_ID="eclipse-che"
 export DEX_CLIENT_SECRET="EclipseChe"
 export IDENTITY_PROVIDER_URL="http://dex.dex:5556"
-export TEST_OPERATOR_IMAGE="test/che-operator:test"
-export DEVWORKSPACE_OPERATOR_NAMESPACE="devworkspace-controller"
-
-# The Makefile relies on .ONESHELL, which requires GNU make 3.82+.
-# macOS ships GNU make 3.81; a newer one is installed by Homebrew as 'gmake'.
-if [[ -n "${MAKE:-}" ]]; then
-  MAKE_BIN="$MAKE"
-elif command -v gmake &>/dev/null; then
-  MAKE_BIN="gmake"
-else
-  MAKE_BIN="make"
-fi
 
 installDex() {
   echo "[INFO] Installing Dex"
@@ -168,9 +156,9 @@ runTest() {
 
   helm install che "${HELMCHART_DIR}" \
     --create-namespace \
-    --namespace "${NAMESPACE}"
+    --namespace "${OPERATOR_NAMESPACE}"
 
-  kubectl wait --for=condition=Available deployment/che-operator -n "${NAMESPACE}" --timeout=600s
+  kubectl wait --for=condition=Available deployment/che-operator -n "${OPERATOR_NAMESPACE}" --timeout=600s
 
   # Apply the test CheCluster CR patch on top of the chart template
   local checluster_patch="${REPO_ROOT}/build/scripts/minikube-tests/minikube-checluster-patch.yaml"
@@ -181,9 +169,9 @@ runTest() {
   yq -riY ".spec.networking.auth.oAuthClientName = \"${DEX_CLIENT_ID}\"" "${TMP_DIR}/org_v2_checluster.yaml"
   yq -riY ".spec.networking.auth.identityProviderURL = \"${IDENTITY_PROVIDER_URL}\"" "${TMP_DIR}/org_v2_checluster.yaml"
 
-  kubectl apply -f "${TMP_DIR}/org_v2_checluster.yaml" -n "${NAMESPACE}"
+  kubectl apply -f "${TMP_DIR}/org_v2_checluster.yaml" -n "${OPERATOR_NAMESPACE}"
 
-  "${MAKE_BIN}" wait-eclipseche-reconciled NAMESPACE="${NAMESPACE}"
+  "${MAKE_BIN}" wait-eclipseche-reconciled NAMESPACE="${OPERATOR_NAMESPACE}"
 
   createDevWorkspace
   startAndWaitDevWorkspace

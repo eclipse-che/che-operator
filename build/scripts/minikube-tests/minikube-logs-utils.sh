@@ -11,7 +11,6 @@
 #   Red Hat, Inc. - initial API and implementation
 #
 
-export NAMESPACE="eclipse-che"
 export ARTIFACTS_DIR=${ARTIFACT_DIR:-"/tmp/artifacts-che"}
 
 RESOURCES_DIR_NAME='resources'

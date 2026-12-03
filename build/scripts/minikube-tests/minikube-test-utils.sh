@@ -11,6 +11,20 @@
 #   Red Hat, Inc. - initial API and implementation
 #
 
+export TEST_OPERATOR_IMAGE="test/che-operator:test"
+export OPERATOR_NAMESPACE="eclipse-che"
+export DEVWORKSPACE_OPERATOR_NAMESPACE="devworkspace-controller"
+
+# The Makefile relies on .ONESHELL, which requires GNU make 3.82+.
+# macOS ships GNU make 3.81; a newer one is installed by Homebrew as 'gmake'.
+if [[ -n "${MAKE:-}" ]]; then
+  MAKE_BIN="$MAKE"
+elif command -v gmake &>/dev/null; then
+  MAKE_BIN="gmake"
+else
+  MAKE_BIN="make"
+fi
+
 getCurrentPullRequestNumber() {
   local pr_number
 
@@ -63,12 +77,15 @@ clonePullRequestRepository() {
   sha=$(getPullRequestCommitHash "$pr_number") || return 1
 
   clone_path=$(mktemp -d "${TMP_DIR}/che-operator-pr-${pr_number}-XXXXXX")
-  if ! git clone --quiet https://github.com/eclipse-che/che-operator "$clone_path" \
-    || ! git -C "$clone_path" fetch --quiet origin "pull/${pr_number}/head" \
-    || ! git -C "$clone_path" checkout --quiet --detach "$sha"; then
+  # A shallow fetch of the PR head is much faster than a full clone.
+  if ! git init --quiet "$clone_path" \
+    || ! git -C "$clone_path" fetch --quiet --depth 1 https://github.com/eclipse-che/che-operator "pull/${pr_number}/head" \
+    || [[ "$(git -C "$clone_path" rev-parse FETCH_HEAD)" != "$sha" ]]; then
     echo "[ERROR] Failed to clone pull request ${pr_number} at commit ${sha}" >&2
     return 1
   fi
+
+  git -C "$clone_path" checkout --quiet --detach FETCH_HEAD
 
   echo "$clone_path"
 }
@@ -94,7 +111,16 @@ getPullRequestOperatorImage() {
       ;;
   esac
 
-  echo "quay.io/eclipse/che-operator:pr-${pr_number}-${short_sha}-${arch}"
+  local image="quay.io/eclipse/che-operator:pr-${pr_number}-${short_sha}-${arch}"
+
+  # Fail fast if the image is not published yet, instead of hanging on the
+  # image pull during the deploy. The image is built by the CI of the pull request.
+  if ! docker manifest inspect "$image" &>/dev/null; then
+    echo "[ERROR] Operator image '${image}' not found." >&2
+    return 1
+  fi
+
+  echo "$image"
 }
 
 
@@ -135,9 +161,9 @@ prepareTemplates() {
   templates_path=$(mktemp -d "${TMP_DIR}/templates-XXXXXX")
 
   dwo_version=$(getDevWorkspaceOperatorVersion "${source_project}") || return 1
-  "${MAKE_BIN}" gen-chectl-tmpl SOURCE_PROJECT="${source_project}" TEMPLATES="${templates_path}" DWO_VERSION="${dwo_version}" >&2
-  yq -riSY '.spec.template.spec.containers[0].image = "'${operator_image}'"' "${templates_path}/che-operator/kubernetes/operator.yaml" >&2
-  yq -riSY '.spec.template.spec.containers[0].imagePullPolicy = "IfNotPresent"' "${templates_path}/che-operator/kubernetes/operator.yaml" >&2
+  "${MAKE_BIN}" gen-chectl-tmpl SOURCE_PROJECT="${source_project}" TEMPLATES="${templates_path}" DWO_VERSION="${dwo_version}" >&2 || return 1
+  yq -riSY '.spec.template.spec.containers[0].image = "'${operator_image}'"' "${templates_path}/che-operator/kubernetes/operator.yaml" >&2 || return 1
+  yq -riSY '.spec.template.spec.containers[0].imagePullPolicy = "IfNotPresent"' "${templates_path}/che-operator/kubernetes/operator.yaml" >&2 || return 1
 
   echo "${templates_path}"
 }
@@ -261,7 +287,5 @@ downloadCheCtl() {
 
 buildOperatorImageAndLoadToMinikube() {
   docker build -t "${TEST_OPERATOR_IMAGE}" -f "${REPO_ROOT}/Dockerfile" --build-arg SKIP_TESTS=true "${REPO_ROOT}"
-  docker save "${TEST_OPERATOR_IMAGE}" > /tmp/operator.tar
-
-  eval "$(minikube docker-env)" && docker load -i  /tmp/operator.tar && rm  /tmp/operator.tar
+  minikube image load "${TEST_OPERATOR_IMAGE}"
 }
