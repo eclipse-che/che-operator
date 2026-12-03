@@ -85,7 +85,7 @@ init() {
   fi
 
   CHECTL_FLAGS=(--k8spodwaittimeout=6000000 --k8spodreadytimeout=6000000 --batch)
-  CHECTL_FLAGS=(--skip-devworkspace-operator --skip-cert-manager)
+  CHECTL_FLAGS+=(--skip-devworkspace-operator --skip-cert-manager)
   if [[ -n "${CHECLUSTER_PATCH}" ]]; then
     CHECTL_FLAGS+=(--che-operator-cr-patch-yaml "${CHECLUSTER_PATCH}")
   fi
