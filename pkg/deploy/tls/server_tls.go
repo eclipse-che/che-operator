@@ -74,7 +74,10 @@ func buildServerTLSOptions(ctx context.Context, cl client.Client, log logr.Logge
 	}
 
 	if libgocrypto.ShouldHonorClusterTLSProfile(adherence) {
-		tlsConfigFn, unsupported := tlspkg.NewTLSConfigFromProfile(profile)
+		tlsConfigFn, unsupported, err := tlspkg.NewTLSConfigFromProfile(profile)
+		if err != nil {
+			return ServerTLS{}, err
+		}
 		if len(unsupported) > 0 {
 			log.Info("TLS profile contains ciphers unsupported by Go", "unsupported", unsupported)
 		}
@@ -93,7 +96,10 @@ func buildServerTLSOptions(ctx context.Context, cl client.Client, log logr.Logge
 		log.V(1).Info("TLS cipher list from cluster profile", "ciphers", profile.Ciphers)
 	} else {
 		defaultProfile := *configv1.TLSProfiles[libgocrypto.DefaultTLSProfileType]
-		defaultTLSConfigFn, unsupported := tlspkg.NewTLSConfigFromProfile(defaultProfile)
+		defaultTLSConfigFn, unsupported, err := tlspkg.NewTLSConfigFromProfile(defaultProfile)
+		if err != nil {
+			return ServerTLS{}, err
+		}
 		if len(unsupported) > 0 {
 			log.Info("Default TLS profile contains ciphers unsupported by Go", "unsupported", unsupported)
 		}
