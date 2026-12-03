@@ -52,7 +52,7 @@ func TestReconcileDevWorkspaceConfigDualWritesOperatorNamespace(t *testing.T) {
 	assert.Equal(t, "test-scheduler", operatorDWOC.Config.Workspace.SchedulerName)
 	assert.NotEmpty(t, cheDWOC.OwnerReferences)
 	assert.Empty(t, operatorDWOC.OwnerReferences)
-	assert.True(t, isCheManagedOperatorNamespaceConfig(operatorDWOC.Labels, cheCluster.Namespace))
+	assert.Equal(t, devWorkspaceOperatorNamespaceLabels(cheCluster.Namespace), operatorDWOC.Labels)
 
 	cheCluster.Spec.DevEnvironments.PodSchedulerName = "updated-scheduler"
 	ensureDevWorkspaceConfigReconcile(t, cheCtx, reconciler)
@@ -61,6 +61,45 @@ func TestReconcileDevWorkspaceConfigDualWritesOperatorNamespace(t *testing.T) {
 	operatorDWOC = getDevWorkspaceConfig(t, cheCtx, cheCtx.DWONamespace)
 	assert.Equal(t, "updated-scheduler", cheDWOC.Config.Workspace.SchedulerName)
 	assert.Equal(t, "updated-scheduler", operatorDWOC.Config.Workspace.SchedulerName)
+}
+
+func TestReconcileDevWorkspaceConfigKeepsOperatorNamespaceCopyInSync(t *testing.T) {
+	cheCluster := &chev2.CheCluster{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      "eclipse-che",
+			Namespace: "eclipse-che",
+		},
+	}
+	existing := &controllerv1alpha1.DevWorkspaceOperatorConfig{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:        devWorkspaceConfigName,
+			Namespace:   "devworkspace-controller",
+			Labels:      map[string]string{"custom-label": "value"},
+			Annotations: map[string]string{"custom-annotation": "value"},
+			Finalizers:  []string{"example.com/finalizer"},
+		},
+		Config: &controllerv1alpha1.OperatorConfiguration{},
+	}
+	cheCtx := newDevWorkspaceConfigTestContext(t, cheCluster, existing)
+	assert.Equal(t, existing.Namespace, cheCtx.DWONamespace)
+
+	reconciler := NewDevWorkspaceConfigReconciler()
+	ensureDevWorkspaceConfigReconcile(t, cheCtx, reconciler)
+
+	operatorDWOC := getDevWorkspaceConfig(t, cheCtx, cheCtx.DWONamespace)
+	assert.Equal(t, "value", operatorDWOC.Labels["custom-label"])
+	assert.Equal(t, "value", operatorDWOC.Annotations["custom-annotation"])
+	assert.Equal(t, []string{"example.com/finalizer"}, operatorDWOC.Finalizers)
+	for key, value := range devWorkspaceOperatorNamespaceLabels(cheCluster.Namespace) {
+		assert.Equal(t, value, operatorDWOC.Labels[key])
+	}
+
+	cheDWOC := getDevWorkspaceConfig(t, cheCtx, cheCluster.Namespace)
+	assert.Empty(t, cmp.Diff(cheDWOC.Config, operatorDWOC.Config))
+
+	// An in-sync copy must not be updated again
+	ensureDevWorkspaceConfigReconcile(t, cheCtx, reconciler)
+	assert.Equal(t, operatorDWOC.ResourceVersion, getDevWorkspaceConfig(t, cheCtx, cheCtx.DWONamespace).ResourceVersion)
 }
 
 func TestReconcileDevWorkspaceConfigSkipsDuplicateWhenNamespacesMatch(t *testing.T) {

@@ -17,15 +17,19 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"slices"
 	"time"
 
 	controllerv1alpha1 "github.com/devfile/devworkspace-operator/apis/controller/v1alpha1"
 	chev2 "github.com/eclipse-che/che-operator/api/v2"
+	"github.com/eclipse-che/che-operator/pkg/common/chelabels"
 	"github.com/eclipse-che/che-operator/pkg/common/chetypes"
 	"github.com/eclipse-che/che-operator/pkg/common/constants"
+	"github.com/eclipse-che/che-operator/pkg/common/diffs"
 	defaults "github.com/eclipse-che/che-operator/pkg/common/operator-defaults"
 	"github.com/eclipse-che/che-operator/pkg/common/utils"
 	"github.com/eclipse-che/che-operator/pkg/deploy/tls"
+	"github.com/eclipse-che/che-operator/pkg/provision/clientwrapper"
 	"github.com/eclipse-che/che-operator/pkg/reconciler"
 	v1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -33,6 +37,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/utils/ptr"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 )
@@ -83,6 +88,10 @@ func (d *DevWorkspaceConfigReconciler) Reconcile(cheCtx *chetypes.CheContext) (r
 		return reconcile.Result{RequeueAfter: time.Second}, false, err
 	}
 
+	// Sync decodes the API server response back into dwoc, so take the copy
+	// for the operator namespace before syncing.
+	config := dwoc.Config.DeepCopy()
+
 	if err := cheCtx.ClusterAPI.ClientWrapper.Sync(cheCtx.Context, dwoc); err != nil {
 		return reconcile.Result{RequeueAfter: time.Second}, false, err
 	}
@@ -91,7 +100,7 @@ func (d *DevWorkspaceConfigReconciler) Reconcile(cheCtx *chetypes.CheContext) (r
 	// object (current DWO still reads the attribute namespace) and also write it into
 	// the operator namespace, which is the only place a later DWO will look.
 	// See devfile/devworkspace-operator adr/2026-12-02-trusted-devworkspace-config-resolution.md.
-	if err := d.syncOperatorNamespaceConfig(cheCtx, dwoc.Config); err != nil {
+	if err := d.syncOperatorNamespaceConfig(cheCtx, config); err != nil {
 		return reconcile.Result{RequeueAfter: time.Second}, false, err
 	}
 
@@ -106,50 +115,60 @@ func (d *DevWorkspaceConfigReconciler) Finalize(cheCtx *chetypes.CheContext) err
 // namespace. The copy has no ownerReference: CheCluster is in another namespace, and
 // cross-namespace owner references are not garbage-collected. Finalize removes the copy
 // by label. When both operators share a namespace, the Che-namespace object is the copy.
-func (d *DevWorkspaceConfigReconciler) syncOperatorNamespaceConfig(cheCtx *chetypes.CheContext, config *controllerv1alpha1.OperatorConfiguration) error {
+func (d *DevWorkspaceConfigReconciler) syncOperatorNamespaceConfig(
+	cheCtx *chetypes.CheContext,
+	config *controllerv1alpha1.OperatorConfiguration,
+) error {
 	if cheCtx.DWONamespace == cheCtx.CheCluster.Namespace {
 		return nil
 	}
 
+	labels := devWorkspaceOperatorNamespaceLabels(cheCtx.CheCluster.Namespace)
 	dwoc := &controllerv1alpha1.DevWorkspaceOperatorConfig{
+		TypeMeta: metav1.TypeMeta{
+			Kind:       "DevWorkspaceOperatorConfig",
+			APIVersion: controllerv1alpha1.GroupVersion.String(),
+		},
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      devWorkspaceConfigName,
 			Namespace: cheCtx.DWONamespace,
+			Labels:    labels,
 		},
+		Config: config.DeepCopy(),
 	}
-	key := types.NamespacedName{Name: devWorkspaceConfigName, Namespace: cheCtx.DWONamespace}
-	// The operator namespace is outside the CheCluster namespace. Read it from the API
-	// server so a cache that has not yet observed the previous write cannot turn the
+
+	// The operator namespace is outside the CheCluster namespace, so sync through the
+	// API server: a cache that has not yet observed the previous write cannot turn the
 	// next sync into a conflicting create.
-	if _, err := cheCtx.ClusterAPI.NonCachingClientWrapper.GetIgnoreNotFound(cheCtx.Context, key, dwoc); err != nil {
-		return err
+	if err := cheCtx.ClusterAPI.NonCachingClientWrapper.Sync(
+		cheCtx.Context,
+		dwoc,
+		&clientwrapper.SyncOptions{
+			MergeLabels:        true,
+			MergeAnnotations:   true,
+			PreserveFinalizers: true,
+			DiffOpts:           diffs.DevWorkspaceOperatorConfig(slices.Collect(maps.Keys(labels))),
+		},
+	); err != nil {
+		return fmt.Errorf("failed to sync DevWorkspaceOperatorConfig %s/%s: %w", dwoc.Namespace, dwoc.Name, err)
 	}
 
-	dwoc.TypeMeta = metav1.TypeMeta{
-		Kind:       "DevWorkspaceOperatorConfig",
-		APIVersion: controllerv1alpha1.GroupVersion.String(),
-	}
-	dwoc.Name = devWorkspaceConfigName
-	dwoc.Namespace = cheCtx.DWONamespace
-	if dwoc.Labels == nil {
-		dwoc.Labels = map[string]string{}
-	}
-	maps.Copy(dwoc.Labels, devWorkspaceOperatorNamespaceLabels(cheCtx.CheCluster.Namespace))
-	if len(dwoc.OwnerReferences) > 0 {
-		dwoc.OwnerReferences = nil
-	}
-	dwoc.Config = config.DeepCopy()
-
-	return cheCtx.ClusterAPI.NonCachingClientWrapper.Sync(cheCtx.Context, dwoc)
+	return nil
 }
 
 // deleteOperatorNamespaceConfig removes the operator-namespace devworkspace-config written
 // for this CheCluster. The Che-namespace object is left for ownerReference garbage collection.
 // An object with the same name that this operator did not label is left in place.
 func (d *DevWorkspaceConfigReconciler) deleteOperatorNamespaceConfig(cheCtx *chetypes.CheContext) error {
+	// The DevWorkspace Operator namespace is not resolved when finalizers run,
+	// so the copy is found by label across namespaces.
 	list := &controllerv1alpha1.DevWorkspaceOperatorConfigList{}
-	if err := cheCtx.ClusterAPI.NonCachingClient.List(cheCtx.Context, list); err != nil {
-		return err
+	if _, err := cheCtx.ClusterAPI.NonCachingClientWrapper.List(
+		cheCtx.Context,
+		list,
+		client.MatchingLabels(devWorkspaceOperatorNamespaceSelector(cheCtx.CheCluster.Namespace)),
+	); err != nil {
+		return fmt.Errorf("failed to list DevWorkspaceOperatorConfigs: %w", err)
 	}
 
 	for i := range list.Items {
@@ -157,35 +176,36 @@ func (d *DevWorkspaceConfigReconciler) deleteOperatorNamespaceConfig(cheCtx *che
 		if item.Name != devWorkspaceConfigName || item.Namespace == cheCtx.CheCluster.Namespace {
 			continue
 		}
-		if !isCheManagedOperatorNamespaceConfig(item.GetLabels(), cheCtx.CheCluster.Namespace) {
-			continue
-		}
+
 		if err := cheCtx.ClusterAPI.NonCachingClientWrapper.DeleteByKeyIgnoreNotFound(
 			cheCtx.Context,
 			types.NamespacedName{Name: item.Name, Namespace: item.Namespace},
 			item,
 		); err != nil {
-			return err
+			return fmt.Errorf("failed to delete DevWorkspaceOperatorConfig %s/%s: %w", item.Namespace, item.Name, err)
 		}
 	}
+
 	return nil
 }
 
+// devWorkspaceOperatorNamespaceLabels returns the labels of the operator-namespace
+// devworkspace-config written for the CheCluster in the given namespace.
 func devWorkspaceOperatorNamespaceLabels(cheNamespace string) map[string]string {
-	return map[string]string{
-		constants.KubernetesNameLabelKey:      defaults.GetCheFlavor(),
-		constants.KubernetesInstanceLabelKey:  defaults.GetCheFlavor(),
-		constants.KubernetesPartOfLabelKey:    constants.CheEclipseOrg,
-		constants.KubernetesComponentLabelKey: devWorkspaceConfigName,
-		constants.KubernetesManagedByLabelKey: defaults.GetOperatorName(),
-		constants.CheEclipseOrgNamespace:      cheNamespace,
-	}
+	labels := chelabels.GetStandardLabels(devWorkspaceConfigName)
+	labels[constants.CheEclipseOrgNamespace] = cheNamespace
+
+	return labels
 }
 
-func isCheManagedOperatorNamespaceConfig(labels map[string]string, cheNamespace string) bool {
-	return labels[constants.KubernetesPartOfLabelKey] == constants.CheEclipseOrg &&
-		labels[constants.KubernetesComponentLabelKey] == devWorkspaceConfigName &&
-		labels[constants.CheEclipseOrgNamespace] == cheNamespace
+// devWorkspaceOperatorNamespaceSelector returns the labels that identify the
+// operator-namespace devworkspace-config written for the CheCluster in the given namespace.
+func devWorkspaceOperatorNamespaceSelector(cheNamespace string) map[string]string {
+	return map[string]string{
+		constants.KubernetesPartOfLabelKey:    constants.CheEclipseOrg,
+		constants.KubernetesComponentLabelKey: devWorkspaceConfigName,
+		constants.CheEclipseOrgNamespace:      cheNamespace,
+	}
 }
 
 func updateWorkspaceConfig(cheCtx *chetypes.CheContext, operatorConfig *controllerv1alpha1.OperatorConfiguration) error {
