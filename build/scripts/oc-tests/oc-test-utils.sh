@@ -71,7 +71,7 @@ getPullRequestCatalogImage() {
 
   local image="quay.io/eclipse/eclipse-che-olm-catalog:pr-${pr_number}-${short_sha}-${arch}"
 
-  if ! docker manifest inspect "$image" &>/dev/null; then
+  if ! opm render "$image" &>/dev/null; then
     echo "[ERROR] Catalog image '${image}' not found." >&2
     return 1
   fi
