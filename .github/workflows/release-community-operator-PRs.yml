@@ -1,5 +1,5 @@
 #
-# Copyright (c) 2019-2023 Red Hat, Inc.
+# Copyright (c) 2019-2026 Red Hat, Inc.
 # This program and the accompanying materials are made
 # available under the terms of the Eclipse Public License 2.0
 # which is available at https://www.eclipse.org/legal/epl-2.0/
@@ -76,7 +76,13 @@ jobs:
           git config --global user.email "mkuznets@redhat.com"
           set -e
           export PATH="$PATH:$OP_SDK_DIR"
-          build/scripts/release/make-release.sh --prepare-community-operators-update ${FORCE_FLAG}
+          VERSION=$(sed -n 's/.*Version = "\(.*\)"/\1/p' version/version.go)
+          if [[ -z "$VERSION" ]]; then
+            echo "[ERROR] Failed to extract release version from version/version.go"
+            exit 1
+          fi
+          echo "[INFO] Release version: ${VERSION}"
+          build/scripts/release/make-release.sh "$VERSION" --prepare-community-operators-update ${FORCE_FLAG}
       # - name: Create failure MM message
       #   if: ${{ failure() }}
       #   run: |

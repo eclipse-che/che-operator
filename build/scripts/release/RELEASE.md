@@ -46,5 +46,5 @@ See `release-community-operator-PRs.yml` workflow, which will be triggered autom
 Alternatively, it can be run manually:
 
 ```bash
-./prepare-community-operators-update.sh
+./prepare-community-operators-update.sh 7.125.0
 ```
