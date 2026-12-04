@@ -197,6 +197,9 @@ func (s *CheServerReconciler) getConfigMapData(cheCtx *chetypes.CheContext) (che
 	// Updates `CHE_OAUTH_TOKEN__REFRESH_<...>`
 	s.updateOauthTokenRefreshEnv(cheCtx, cheEnv)
 
+	// Updates `CHE_ALLOWED__SOURCES__URLS`
+	s.updateAllowedSourcesEnv(cheCtx, cheEnv)
+
 	if infrastructure.IsOpenShiftExternalAuth() {
 		s.updateOIDCClaimMappings(cheCtx, cheEnv)
 	}
@@ -336,6 +339,22 @@ func (s *CheServerReconciler) updateOauthTokenRefreshEnv(cheCtx *chetypes.CheCon
 
 	cheEnv["CHE_OAUTH_TOKEN__REFRESH_ENABLED"] = strconv.FormatBool(enabled)
 	cheEnv["CHE_OAUTH_TOKEN__REFRESH_PERIOD__SEC"] = strconv.FormatInt(int64(periodSec), 10)
+}
+
+// updateAllowedSourcesEnv propagates `spec.devEnvironments.allowedSources.urls` to the Che server
+// as the `che.allowed_sources_urls` property. The property is left untouched when no URL is configured,
+// so that the Che server default applies.
+func (s *CheServerReconciler) updateAllowedSourcesEnv(cheCtx *chetypes.CheContext, cheEnv map[string]string) {
+	if cheCtx.CheCluster.Spec.DevEnvironments.AllowedSources == nil {
+		return
+	}
+
+	urls := cheCtx.CheCluster.Spec.DevEnvironments.AllowedSources.Urls
+	if len(urls) == 0 {
+		return
+	}
+
+	cheEnv["CHE_ALLOWED__SOURCES__URLS"] = strings.Join(urls, ",")
 }
 
 func (s *CheServerReconciler) updateOIDCClaimMappings(cheCtx *chetypes.CheContext, cheEnv map[string]string) {
