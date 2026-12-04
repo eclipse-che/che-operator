@@ -918,6 +918,8 @@ wait-eclipseche-reconciled: SHELL := /bin/bash
 wait-eclipseche-reconciled: ## Wait until Eclipse Che is reconciled
 	echo "[INFO] Waiting for the CheCluster reconciliation"
 
+	$(K8S_CLI) rollout status deployment/che-operator -n "$(NAMESPACE)" --timeout=120s
+
 	deadline=$$((SECONDS + 600))
 	pods=""
 

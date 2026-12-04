@@ -12,6 +12,8 @@
 
 name: Operator test
 on: pull_request
+permissions:
+  contents: read
 jobs:
   operator-on-minikube:
     strategy:

@@ -25,10 +25,12 @@ trap 'rm -rf "$TMP_DIR"; catchFinish' EXIT
 runTest() {
   . ${REPO_ROOT}/build/scripts/minikube-tests/minikube-test.sh \
       --install-from stable \
-      --update-to sources \
       --checluster-patch "${REPO_ROOT}/build/scripts/minikube-tests/minikube-checluster-patch.yaml"
 
   createDevWorkspace
+
+  . ${REPO_ROOT}/build/scripts/minikube-tests/minikube-test.sh --update-to sources
+
   startAndWaitDevWorkspace
   stopAndWaitDevWorkspace
   deleteDevWorkspace

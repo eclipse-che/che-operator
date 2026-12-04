@@ -16,8 +16,10 @@ on:
     branches:
       - main
       - 7.*
+permissions:
+  contents: read
 jobs:
-  upgrade-stable-to-next-on-minikube:
+  upgrade-from-stable-on-minikube:
     runs-on: ubuntu-24.04
     steps:
     - name: Checkout source code
