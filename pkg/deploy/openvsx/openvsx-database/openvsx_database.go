@@ -20,22 +20,15 @@ import (
 	"github.com/eclipse-che/che-operator/pkg/common/constants"
 	"github.com/eclipse-che/che-operator/pkg/reconciler"
 	appsv1 "k8s.io/api/apps/v1"
-	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
-	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 )
 
 type OpenVSXDatabaseReconciler struct {
 	reconciler.Reconcilable
-
-	// databaseProvisioned prevents recreating the setup Job on every reconcile.
-	// Resets on operator restart, which is safe - the Job uses ON CONFLICT DO NOTHING.
-	databaseProvisioned bool
 }
 
 var logger = ctrl.Log.WithName(constants.OpenVSXDatabaseComponentName)
@@ -47,7 +40,6 @@ func NewOpenVSXDatabaseReconciler() *OpenVSXDatabaseReconciler {
 func (p *OpenVSXDatabaseReconciler) Reconcile(cheCtx *chetypes.CheContext) (reconcile.Result, bool, error) {
 	if !cheCtx.CheCluster.IsInternalOpenVSXRegistryEnabled() {
 		p.deleteResources(cheCtx)
-		p.databaseProvisioned = false
 		return reconcile.Result{}, true, nil
 	}
 
@@ -67,18 +59,6 @@ func (p *OpenVSXDatabaseReconciler) Reconcile(cheCtx *chetypes.CheContext) (reco
 			err = fmt.Errorf("failed to sync deployment: %w", err)
 		}
 		return reconcile.Result{}, false, err
-	}
-
-	if !p.databaseProvisioned {
-		done, err = p.syncDatabaseProvisioned(cheCtx)
-		if !done {
-			if err != nil {
-				err = fmt.Errorf("failed to sync Extensions %w", err)
-			}
-			return reconcile.Result{}, false, err
-		}
-
-		p.databaseProvisioned = true
 	}
 
 	return reconcile.Result{}, true, nil
@@ -108,18 +88,5 @@ func (p *OpenVSXDatabaseReconciler) deleteResources(cheCtx *chetypes.CheContext)
 	err = cw.DeleteByKeyIgnoreNotFound(context.TODO(), objtKey, &corev1.PersistentVolumeClaim{})
 	if err != nil {
 		logger.Error(err, "Failed to delete PVC", "Name", objtKey.Name)
-	}
-
-	err = cw.DeleteByKeyIgnoreNotFound(
-		context.TODO(),
-		types.NamespacedName{
-			Name:      constants.OpenVSXDatabaseProvisionJobName,
-			Namespace: cheCtx.CheCluster.Namespace,
-		},
-		&batchv1.Job{},
-		client.PropagationPolicy(metav1.DeletePropagationBackground),
-	)
-	if err != nil {
-		logger.Error(err, "Failed to delete Job", "Name", constants.OpenVSXDatabaseProvisionJobName)
 	}
 }
