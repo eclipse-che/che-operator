@@ -13,7 +13,6 @@
 package openvsx_server
 
 import (
-	"context"
 	"strings"
 	"testing"
 
@@ -34,6 +33,73 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 )
 
+// reconcileWithReadyDeployment reconciles once and then simulates the parts of the cluster
+// the reconciler waits for: the openvsx-server Deployment becoming available and the
+// database provision Job completing. Each pass unblocks one more reconcile stage, so it is
+// meant to be driven by test.EnsureReconcile.
+func reconcileWithReadyDeployment(
+	reconciler *OpenVSXServerReconciler,
+) func(cheCtx *chetypes.CheContext) (reconcile.Result, bool, error) {
+	return func(cheCtx *chetypes.CheContext) (reconcile.Result, bool, error) {
+		result, done, err := reconciler.Reconcile(cheCtx)
+		if !done && err == nil {
+			markServerDeploymentAvailable(cheCtx)
+			markDatabaseProvisionJobComplete(cheCtx)
+		}
+
+		return result, done, err
+	}
+}
+
+func markServerDeploymentAvailable(cheCtx *chetypes.CheContext) {
+	key := types.NamespacedName{
+		Name:      constants.OpenVSXServerComponentName,
+		Namespace: cheCtx.CheCluster.Namespace,
+	}
+
+	deployment := &appsv1.Deployment{}
+	if exists, _ := cheCtx.ClusterAPI.ClientWrapper.GetIgnoreNotFound(cheCtx.Context, key, deployment); exists {
+		deployment.Status.AvailableReplicas = 1
+		deployment.Status.UnavailableReplicas = 0
+		_ = cheCtx.ClusterAPI.Client.Status().Update(cheCtx.Context, deployment)
+	}
+}
+
+func markDatabaseProvisionJobComplete(cheCtx *chetypes.CheContext) {
+	setDatabaseProvisionJobCondition(cheCtx, batchv1.JobComplete)
+}
+
+func markDatabaseProvisionJobFailed(cheCtx *chetypes.CheContext) {
+	setDatabaseProvisionJobCondition(cheCtx, batchv1.JobFailed)
+}
+
+func setDatabaseProvisionJobCondition(cheCtx *chetypes.CheContext, conditionType batchv1.JobConditionType) {
+	job := &batchv1.Job{}
+	if exists, _ := cheCtx.ClusterAPI.ClientWrapper.GetIgnoreNotFound(cheCtx.Context, provisionJobKey(cheCtx), job); exists {
+		if conditionType == batchv1.JobComplete {
+			job.Status.Succeeded = 1
+		} else {
+			job.Status.Failed = 1
+		}
+
+		job.Status.Conditions = []batchv1.JobCondition{
+			{
+				Type:   conditionType,
+				Status: corev1.ConditionTrue,
+				Reason: "BackoffLimitExceeded",
+			},
+		}
+		_ = cheCtx.ClusterAPI.Client.Status().Update(cheCtx.Context, job)
+	}
+}
+
+func provisionJobKey(cheCtx *chetypes.CheContext) types.NamespacedName {
+	return types.NamespacedName{
+		Name:      constants.OpenVSXDatabaseProvisionJobName,
+		Namespace: cheCtx.CheCluster.Namespace,
+	}
+}
+
 func TestOpenVSXServerReconciler(t *testing.T) {
 	cheCtx := test.NewCtxBuilder().WithCheCluster(
 		&chev2.CheCluster{
@@ -52,20 +118,7 @@ func TestOpenVSXServerReconciler(t *testing.T) {
 	).Build()
 
 	reconciler := NewOpenVSXServerReconciler()
-	test.EnsureReconcile(t, cheCtx, func(cheCtx *chetypes.CheContext) (result reconcile.Result, done bool, err error) {
-		result, done, err = reconciler.Reconcile(cheCtx)
-		if !done && err == nil {
-			// Update deployment status to simulate it being ready
-			deployment := &appsv1.Deployment{}
-			key := types.NamespacedName{Name: constants.OpenVSXServerComponentName, Namespace: cheCtx.CheCluster.Namespace}
-			if exists, _ := cheCtx.ClusterAPI.ClientWrapper.GetIgnoreNotFound(cheCtx.Context, key, deployment); exists {
-				deployment.Status.AvailableReplicas = 1
-				deployment.Status.UnavailableReplicas = 0
-				_ = cheCtx.ClusterAPI.Client.Status().Update(context.TODO(), deployment)
-			}
-		}
-		return result, done, err
-	})
+	test.EnsureReconcile(t, cheCtx, reconcileWithReadyDeployment(reconciler))
 
 	ns := "eclipse-che"
 	assert.True(t, test.IsObjectExists(cheCtx.ClusterAPI.Client, types.NamespacedName{Name: constants.OpenVSXServerComponentName, Namespace: ns}, &appsv1.Deployment{}))
@@ -110,19 +163,7 @@ func TestPublishJobIncludesProxyEnv(t *testing.T) {
 	cheCtx.Proxy.NoProxy = "localhost,.svc,.cluster.local"
 
 	reconciler := NewOpenVSXServerReconciler()
-	test.EnsureReconcile(t, cheCtx, func(cheCtx *chetypes.CheContext) (result reconcile.Result, done bool, err error) {
-		result, done, err = reconciler.Reconcile(cheCtx)
-		if !done && err == nil {
-			deployment := &appsv1.Deployment{}
-			key := types.NamespacedName{Name: constants.OpenVSXServerComponentName, Namespace: cheCtx.CheCluster.Namespace}
-			if exists, _ := cheCtx.ClusterAPI.ClientWrapper.GetIgnoreNotFound(cheCtx.Context, key, deployment); exists {
-				deployment.Status.AvailableReplicas = 1
-				deployment.Status.UnavailableReplicas = 0
-				_ = cheCtx.ClusterAPI.Client.Status().Update(context.TODO(), deployment)
-			}
-		}
-		return result, done, err
-	})
+	test.EnsureReconcile(t, cheCtx, reconcileWithReadyDeployment(reconciler))
 
 	job := &batchv1.Job{}
 	exists, err := cheCtx.ClusterAPI.ClientWrapper.GetIgnoreNotFound(
@@ -169,19 +210,7 @@ func TestPublishJobResyncsOnProxyChange(t *testing.T) {
 	).Build()
 
 	reconciler := NewOpenVSXServerReconciler()
-	reconcileReady := func(cheCtx *chetypes.CheContext) (result reconcile.Result, done bool, err error) {
-		result, done, err = reconciler.Reconcile(cheCtx)
-		if !done && err == nil {
-			deployment := &appsv1.Deployment{}
-			key := types.NamespacedName{Name: constants.OpenVSXServerComponentName, Namespace: cheCtx.CheCluster.Namespace}
-			if exists, _ := cheCtx.ClusterAPI.ClientWrapper.GetIgnoreNotFound(cheCtx.Context, key, deployment); exists {
-				deployment.Status.AvailableReplicas = 1
-				deployment.Status.UnavailableReplicas = 0
-				_ = cheCtx.ClusterAPI.Client.Status().Update(context.TODO(), deployment)
-			}
-		}
-		return result, done, err
-	}
+	reconcileReady := reconcileWithReadyDeployment(reconciler)
 
 	test.EnsureReconcile(t, cheCtx, reconcileReady)
 

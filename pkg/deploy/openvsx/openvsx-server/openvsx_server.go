@@ -40,6 +40,9 @@ type OpenVSXServerReconciler struct {
 	// extensionsProxyFingerprint tracks the last proxy settings applied to the publisher Job
 	// so proxy-only changes recreate the Job without requiring a ConfigMap edit.
 	extensionsProxyFingerprint string
+	// databaseProvisioned prevents recreating the database provision Job on every reconcile.
+	// Resets on operator restart, which is safe - the Job uses ON CONFLICT DO NOTHING.
+	databaseProvisioned bool
 }
 
 var (
@@ -61,6 +64,7 @@ func (r *OpenVSXServerReconciler) Reconcile(cheCtx *chetypes.CheContext) (reconc
 		deleteResources(cheCtx)
 		r.extensionsVersion = ""
 		r.extensionsProxyFingerprint = ""
+		r.databaseProvisioned = false
 		return reconcile.Result{}, true, nil
 	}
 
@@ -111,6 +115,21 @@ func (r *OpenVSXServerReconciler) Reconcile(cheCtx *chetypes.CheContext) (reconc
 
 	if !r.isServerReady(cheCtx) {
 		return reconcile.Result{}, false, nil
+	}
+
+	// Seeding the users and their tokens has to wait for openvsx-server: it applies the
+	// Flyway migrations on startup, and writing to a schema that is still being migrated
+	// fails. The publisher Job below authenticates with the token this Job inserts.
+	if !r.databaseProvisioned {
+		result, provisioned, err := r.syncDatabaseProvisioned(cheCtx)
+		if err != nil {
+			return reconcile.Result{}, false, fmt.Errorf("failed to provision OpenVSX database: %w", err)
+		}
+		if !provisioned {
+			return result, false, nil
+		}
+
+		r.databaseProvisioned = true
 	}
 
 	extensionsVersion, err := r.getExtensionsVersion(cheCtx)
@@ -166,6 +185,19 @@ func deleteResources(cheCtx *chetypes.CheContext) {
 	)
 	if err != nil {
 		logger.Error(err, "Failed to delete Job", "Name", constants.OpenVSXServerExtensionPublishJobName)
+	}
+
+	err = cw.DeleteByKeyIgnoreNotFound(
+		cheCtx.Context,
+		types.NamespacedName{
+			Name:      constants.OpenVSXDatabaseProvisionJobName,
+			Namespace: cheCtx.CheCluster.Namespace,
+		},
+		&batchv1.Job{},
+		client.PropagationPolicy(metav1.DeletePropagationBackground),
+	)
+	if err != nil {
+		logger.Error(err, "Failed to delete Job", "Name", constants.OpenVSXDatabaseProvisionJobName)
 	}
 
 	err = deleteExtensionUpdateCronJob(cheCtx)

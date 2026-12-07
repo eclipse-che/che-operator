@@ -22,38 +22,12 @@ import (
 	"github.com/eclipse-che/che-operator/pkg/common/test"
 	"github.com/eclipse-che/che-operator/pkg/deploy/openvsx"
 	"github.com/stretchr/testify/assert"
-	appsv1 "k8s.io/api/apps/v1"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/utils/ptr"
-	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 )
-
-func reconcileWithReadyDeployment(
-	reconciler *OpenVSXServerReconciler,
-) func(cheCtx *chetypes.CheContext) (reconcile.Result, bool, error) {
-	return func(cheCtx *chetypes.CheContext) (reconcile.Result, bool, error) {
-		result, done, err := reconciler.Reconcile(cheCtx)
-		if !done && err == nil {
-			deploymentKey := types.NamespacedName{
-				Name:      constants.OpenVSXServerComponentName,
-				Namespace: cheCtx.CheCluster.Namespace,
-			}
-
-			deployment := &appsv1.Deployment{}
-			exists, _ := cheCtx.ClusterAPI.ClientWrapper.GetIgnoreNotFound(cheCtx.Context, deploymentKey, deployment)
-			if exists {
-				deployment.Status.AvailableReplicas = 1
-				deployment.Status.UnavailableReplicas = 0
-				_ = cheCtx.ClusterAPI.Client.Status().Update(cheCtx.Context, deployment)
-			}
-		}
-
-		return result, done, err
-	}
-}
 
 func cronJobKey(cheCtx *chetypes.CheContext) types.NamespacedName {
 	return types.NamespacedName{
