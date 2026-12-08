@@ -23,6 +23,7 @@ import (
 	"github.com/eclipse-che/che-operator/pkg/common/chetypes"
 	"github.com/eclipse-che/che-operator/pkg/provision/clientwrapper"
 	"github.com/eclipse-che/che-operator/pkg/provision/resources"
+	"k8s.io/utils/ptr"
 
 	"github.com/eclipse-che/che-operator/pkg/common/constants"
 	defaults "github.com/eclipse-che/che-operator/pkg/common/operator-defaults"
@@ -81,7 +82,9 @@ func (c *CheRoutingSolver) cheSpecObjects(cheCtx *chetypes.CheContext, routing *
 	}
 
 	if hasOAuthProxyEndpoint {
-		c.provisionOAuthProxyPodAdditions(cheCtx, &objs, routing, oauthProxyPort, upstreamPort)
+		if err := c.provisionOAuthProxyPodAdditions(cheCtx, &objs, routing, oauthProxyPort, upstreamPort); err != nil {
+			return solvers.RoutingObjects{}, err
+		}
 
 		if err := c.provisionOAuthProxyServiceAccount(cheCtx, &objs, routing); err != nil {
 			return solvers.RoutingObjects{}, err
@@ -197,18 +200,11 @@ func (c *CheRoutingSolver) provisionPodAdditions(
 		},
 	}
 
-	var overrides []chev2.Container
-	if containerOverride := cheCtx.CheCluster.Spec.DevEnvironments.GatewayContainer; containerOverride != nil {
-		overrides = append(overrides, *containerOverride)
-	}
+	gatewayContainerOverride := ptr.Deref(cheCtx.CheCluster.Spec.DevEnvironments.GatewayContainer, chev2.Container{})
 
 	containers := []corev1.Container{*gatewayContainer}
-	if err := resources.Container.Customize(
-		cheCtx,
-		routing.GetNamespace(),
-		containers,
-		overrides,
-	); err != nil {
+	overrides := []chev2.Container{gatewayContainerOverride}
+	if err := resources.Container.Customize(cheCtx, routing.GetNamespace(), containers, overrides); err != nil {
 		return err
 	}
 

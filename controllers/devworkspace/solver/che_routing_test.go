@@ -2790,3 +2790,25 @@ func TestSecureEndpointTargetPortSharedWithAnotherEndpoint(t *testing.T) {
 		})
 	}
 }
+
+func TestSecureEndpointTargetPortSameAsGatewayPort(t *testing.T) {
+	test.StartOn(infrastructure.OpenShiftV4)
+
+	// the common Service already exposes the gateway port, so the secure endpoint targetPort
+	// would not be forwarded to the oauth-proxy
+	routing := subdomainDevWorkspaceRouting()
+	for i := range routing.Spec.Endpoints["m1"] {
+		if routing.Spec.Endpoints["m1"][i].Name == "e2" {
+			routing.Spec.Endpoints["m1"][i].TargetPort = wsGatewayPort
+		}
+	}
+
+	found, _, _, err := resolveOAuthProxyPorts(routing)
+
+	var invalid *solvers.RoutingInvalid
+	if assert.ErrorAs(t, err, &invalid) {
+		expectedReason := fmt.Sprintf("endpoint m1/e2: targetPort %d must differ from the port %d of the workspace gateway", wsGatewayPort, wsGatewayPort)
+		assert.Contains(t, invalid.Reason, expectedReason)
+	}
+	assert.False(t, found)
+}

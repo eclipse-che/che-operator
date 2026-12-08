@@ -26,6 +26,7 @@ import (
 	"github.com/devfile/devworkspace-operator/controllers/controller/devworkspacerouting/solvers"
 	dwocommon "github.com/devfile/devworkspace-operator/pkg/common"
 	dwconstants "github.com/devfile/devworkspace-operator/pkg/constants"
+	chev2 "github.com/eclipse-che/che-operator/api/v2"
 	dwdefaults "github.com/eclipse-che/che-operator/controllers/devworkspace/defaults"
 	"github.com/eclipse-che/che-operator/pkg/common/chetypes"
 	"github.com/eclipse-che/che-operator/pkg/common/constants"
@@ -38,6 +39,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
+	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 )
 
@@ -74,7 +76,7 @@ func (c *CheRoutingSolver) provisionOAuthProxyPodAdditions(
 	routing *dwo.DevWorkspaceRouting,
 	oauthProxyPort int32,
 	upstreamPort int32,
-) {
+) error {
 	image := gateway.GetOpenShiftOAuthProxyImage(cheCtx)
 
 	scope := "user:info user:check-access"
@@ -108,7 +110,7 @@ OPENSHIFT_SAR="{\"namespace\":\"%s\",\"verb\":\"get\",\"group\":\"workspace.devf
 		cookieExpire,
 	)
 
-	container := corev1.Container{
+	oauthProxyContainer := &corev1.Container{
 		Name:            oauthProxyContainerName,
 		Image:           image,
 		ImagePullPolicy: corev1.PullPolicy(utils.GetPullPolicyFromDockerImage(image)),
@@ -167,7 +169,16 @@ OPENSHIFT_SAR="{\"namespace\":\"%s\",\"verb\":\"get\",\"group\":\"workspace.devf
 			FailureThreshold:    5,
 		},
 	}
-	objs.PodAdditions.Containers = append(objs.PodAdditions.Containers, container)
+
+	oauthProxyOverrides := ptr.Deref(cheCtx.CheCluster.Spec.DevEnvironments.OAuthProxyContainer, chev2.Container{})
+
+	containers := []corev1.Container{*oauthProxyContainer}
+	overrides := []chev2.Container{oauthProxyOverrides}
+	if err := resources.Container.Customize(cheCtx, routing.GetNamespace(), containers, overrides); err != nil {
+		return err
+	}
+
+	objs.PodAdditions.Containers = append(objs.PodAdditions.Containers, containers...)
 
 	volume := corev1.Volume{
 		Name: oauthProxyVolumeName,
@@ -179,6 +190,8 @@ OPENSHIFT_SAR="{\"namespace\":\"%s\",\"verb\":\"get\",\"group\":\"workspace.devf
 		},
 	}
 	objs.PodAdditions.Volumes = append(objs.PodAdditions.Volumes, volume)
+
+	return nil
 }
 
 func (c *CheRoutingSolver) provisionOAuthProxyServiceAccount(
@@ -401,14 +414,19 @@ func findOAuthProxyPortConflict(routing *dwo.DevWorkspaceRouting, oauthProxyPort
 }
 
 // findTargetPortConflict returns the reason why the secure endpoint can't be served by the
-// oauth-proxy sidecar because another exposed endpoint shares its targetPort, or an empty
-// string when there is no such endpoint. Such an endpoint would expose the targetPort on the
-// common Service straight to the application, so in-cluster clients could bypass the oauth-proxy.
+// oauth-proxy sidecar because its targetPort is taken by the workspace gateway or shared with
+// another exposed endpoint, or an empty string when there is no conflict. The common Service
+// already exposes such a port, so it would not be forwarded to the oauth-proxy and in-cluster
+// clients could bypass it.
 func findTargetPortConflict(
 	routing *dwo.DevWorkspaceRouting,
 	secureComponentName string,
 	secureEndpoint dwo.Endpoint,
 ) string {
+	if secureEndpoint.TargetPort == wsGatewayPort {
+		return fmt.Sprintf("must differ from the port %d of the workspace gateway", wsGatewayPort)
+	}
+
 	for _, componentName := range slices.Sorted(maps.Keys(routing.Spec.Endpoints)) {
 		for _, e := range routing.Spec.Endpoints[componentName] {
 			if componentName == secureComponentName && e.Name == secureEndpoint.Name {

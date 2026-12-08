@@ -267,6 +267,11 @@ func (in *CheClusterDevEnvironments) DeepCopyInto(out *CheClusterDevEnvironments
 		*out = new(Container)
 		(*in).DeepCopyInto(*out)
 	}
+	if in.OAuthProxyContainer != nil {
+		in, out := &in.OAuthProxyContainer, &out.OAuthProxyContainer
+		*out = new(Container)
+		(*in).DeepCopyInto(*out)
+	}
 	if in.ProjectCloneContainer != nil {
 		in, out := &in.ProjectCloneContainer, &out.ProjectCloneContainer
 		*out = new(Container)
