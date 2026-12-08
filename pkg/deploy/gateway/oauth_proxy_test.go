@@ -168,7 +168,7 @@ func TestResolveOpenShiftOAuthProxyImage_InternalRegistry(t *testing.T) {
 
 	cheCtx := test.NewCheContextBuilder().WithObjects(imageStream).Build()
 
-	resolved := resolveOpenShiftOAuthProxyImage(cheCtx)
+	resolved := resolveOpenShiftOAuthProxyImageFromImageStream(cheCtx)
 	assert.Equal(t, expectedImage, resolved)
 }
 
@@ -199,7 +199,7 @@ func TestResolveOpenShiftOAuthProxyImage_NoInternalRegistry(t *testing.T) {
 
 	cheCtx := test.NewCheContextBuilder().WithObjects(imageStream).Build()
 
-	resolved := resolveOpenShiftOAuthProxyImage(cheCtx)
+	resolved := resolveOpenShiftOAuthProxyImageFromImageStream(cheCtx)
 	assert.Equal(t, "", resolved)
 }
 
@@ -210,6 +210,6 @@ func TestResolveOpenShiftOAuthProxyImage_ImageStreamAbsent(t *testing.T) {
 
 	cheCtx := test.NewCheContextBuilder().Build()
 
-	resolved := resolveOpenShiftOAuthProxyImage(cheCtx)
+	resolved := resolveOpenShiftOAuthProxyImageFromImageStream(cheCtx)
 	assert.Equal(t, "", resolved)
 }
