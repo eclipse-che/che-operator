@@ -1,5 +1,5 @@
 #
-# Copyright (c) 2019-2023 Red Hat, Inc.
+# Copyright (c) 2019-2026 Red Hat, Inc.
 # This program and the accompanying materials are made
 # available under the terms of the Eclipse Public License 2.0
 # which is available at https://www.eclipse.org/legal/epl-2.0/
@@ -10,13 +10,16 @@
 #   Red Hat, Inc. - initial API and implementation
 #
 
-name: Upgrade stable to next
+name: Upgrade from stable
 on:
   pull_request:
     branches:
       - main
+      - 7.*
+permissions:
+  contents: read
 jobs:
-  upgrade-stable-to-next-on-minikube:
+  upgrade-from-stable-on-minikube:
     runs-on: ubuntu-24.04
     steps:
     - name: Checkout source code
@@ -30,10 +33,8 @@ jobs:
         minikube-version: v1.37.0
     - name: Install yq
       run: sudo pip install yq
-    - name: Install chectl
-      run: bash <(curl -sL https://che-incubator.github.io/chectl/install.sh) --channel=next
     - name: Run tests
-      run: /bin/bash build/scripts/minikube-tests/test-upgrade-from-stable-to-next.sh
+      run: /bin/bash build/scripts/minikube-tests/minikube-test-stable-to-sources.sh
       env:
         "GITHUB_TOKEN": "${{ secrets.GITHUB_TOKEN }}"
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
