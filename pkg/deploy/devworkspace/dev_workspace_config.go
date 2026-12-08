@@ -264,6 +264,11 @@ func updateAnnotations(cheCluster *chev2.CheCluster, workspaceConfig *controller
 }
 
 func updateIgnoredUnrecoverableEvents(ignoredUnrecoverableEvents []string, workspaceConfig *controllerv1alpha1.WorkspaceConfig) {
+	if len(ignoredUnrecoverableEvents) == 0 {
+		// Keep it nil to prevent endless reconciling
+		workspaceConfig.IgnoredUnrecoverableEvents = nil
+		return
+	}
 	workspaceConfig.IgnoredUnrecoverableEvents = ignoredUnrecoverableEvents
 }
 
