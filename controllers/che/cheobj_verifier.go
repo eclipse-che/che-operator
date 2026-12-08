@@ -20,7 +20,6 @@ import (
 	defaults "github.com/eclipse-che/che-operator/pkg/common/operator-defaults"
 	"github.com/eclipse-che/che-operator/pkg/deploy/devworkspace"
 	"github.com/eclipse-che/che-operator/pkg/provision/resources"
-	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -64,15 +63,13 @@ func IsTrustedBundleConfigMap(ctx context.Context, cl client.Client, obj client.
 }
 
 func IsOperatorManaged(ctx context.Context, cl client.Client, obj client.Object) (bool, ctrl.Request) {
-	checluster, _ := resources.CheCluster.Find(ctx, cl)
-	if checluster == nil {
+	// Check whether the object is managed by the operator
+	if !chelabels.IsOperatorManaged(obj.GetLabels(), defaults.GetCheFlavor()) {
 		return false, ctrl.Request{}
 	}
 
-	managedSelector := labels.SelectorFromSet(chelabels.GetOperatorManagedLabels(defaults.GetCheFlavor()))
-
-	// Check whether the object is managed by the operator
-	if !managedSelector.Matches(labels.Set(obj.GetLabels())) {
+	checluster, _ := resources.CheCluster.Find(ctx, cl)
+	if checluster == nil {
 		return false, ctrl.Request{}
 	}
 

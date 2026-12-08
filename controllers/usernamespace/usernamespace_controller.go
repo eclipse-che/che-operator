@@ -26,8 +26,8 @@ import (
 	"github.com/eclipse-che/che-operator/pkg/common/clusterapi"
 	"github.com/eclipse-che/che-operator/pkg/common/diffs"
 	"github.com/eclipse-che/che-operator/pkg/common/infrastructure"
-	containercapabilties "github.com/eclipse-che/che-operator/pkg/deploy/container-capabilities"
 	"github.com/eclipse-che/che-operator/pkg/provision/resources"
+	containercapabilities "github.com/eclipse-che/che-operator/pkg/reconciler/container-capabilities"
 	"github.com/eclipse-che/che-operator/pkg/reconciler/proxyconfig"
 	rbacv1 "k8s.io/api/rbac/v1"
 	"k8s.io/utils/ptr"
@@ -285,24 +285,32 @@ func (r *CheUserNamespaceReconciler) Reconcile(ctx context.Context, req ctrl.Req
 		return ctrl.Result{}, err
 	}
 
-	if err = r.reconcileSCCPrivileges(
+	if done, err := r.reconcileSCCPrivileges(
+		ctx,
 		info.Username,
 		req.Name,
-		containercapabilties.NewContainerBuild(),
+		containercapabilities.NewBuildCapability(),
 		checluster.IsContainerBuildCapabilitiesEnabled(),
-	); err != nil {
-		logrus.Errorf("Failed to reconcile the SCC privileges in namespace '%s': %v", req.Name, err)
-		return ctrl.Result{}, err
+	); !done {
+		if err != nil {
+			logrus.Errorf("Failed to reconcile the SCC privileges in namespace '%s': %v", req.Name, err)
+			return ctrl.Result{}, err
+		}
+		return ctrl.Result{RequeueAfter: time.Second}, nil
 	}
 
-	if err = r.reconcileSCCPrivileges(
+	if done, err := r.reconcileSCCPrivileges(
+		ctx,
 		info.Username,
 		req.Name,
-		containercapabilties.NewContainerRun(),
+		containercapabilities.NewRunCapability(),
 		checluster.IsContainerRunCapabilitiesEnabled(),
-	); err != nil {
-		logrus.Errorf("Failed to reconcile the SCC privileges in namespace '%s': %v", req.Name, err)
-		return ctrl.Result{}, err
+	); !done {
+		if err != nil {
+			logrus.Errorf("Failed to reconcile the SCC privileges in namespace '%s': %v", req.Name, err)
+			return ctrl.Result{}, err
+		}
+		return ctrl.Result{RequeueAfter: time.Second}, nil
 	}
 
 	if done, err := r.reconcileAgentSandboxRbac(info.Username, req.Name, cheCtx); !done {
@@ -624,21 +632,47 @@ func (r *CheUserNamespaceReconciler) reconcileNodeSelectorAndTolerations(ctx con
 }
 
 func (r *CheUserNamespaceReconciler) reconcileSCCPrivileges(
+	ctx context.Context,
 	username string,
 	targetNs string,
-	containerCapability containercapabilties.ContainerCapability,
+	containerCapability containercapabilities.ContainerCapability,
 	isContainerCapabilitiesEnabled bool,
-) error {
+) (bool, error) {
 	if username == "" {
-		return nil
+		return true, nil
 	}
 
 	if !isContainerCapabilitiesEnabled {
-		return r.clusterAPI.ClientWrapper.DeleteByKeyIgnoreNotFound(
-			context.TODO(),
+		if err := r.clusterAPI.ClientWrapper.DeleteByKeyIgnoreNotFound(
+			ctx,
 			types.NamespacedName{Name: containerCapability.GetUserClusterRoleBindingName(), Namespace: targetNs},
 			&rbacv1.RoleBinding{},
+		); err != nil {
+			return false, fmt.Errorf("failed to delete RoleBinding %s/%s: %w", targetNs, containerCapability.GetUserClusterRoleBindingName(), err)
+		}
+
+		return true, nil
+	}
+
+	// Check ClusterRole existence before RoleBinding creation in order not to produce
+	// a dangling RoleBinding referencing a non-existent ClusterRole. When the container
+	// build/run capability is enabled in the CheCluster, the main controller requires
+	// some time to provision the ClusterRole resource.
+	// See pkg/reconciler/container-capabilities/container_capabilities.go
+	exists, err := r.clusterAPI.ClientWrapper.GetIgnoreNotFound(
+		ctx,
+		types.NamespacedName{Name: containerCapability.GetUserRoleName()},
+		&rbacv1.ClusterRole{},
+	)
+	if err != nil {
+		return false, fmt.Errorf("failed to get ClusterRole %s: %w", containerCapability.GetUserRoleName(), err)
+	}
+	if !exists {
+		logger.Info(
+			fmt.Sprintf("SCC privileges reconciliation skipped because ClusterRole %s is missing", containerCapability.GetUserRoleName()),
+			"namespace", targetNs,
 		)
+		return false, nil
 	}
 
 	rb := &rbacv1.RoleBinding{
@@ -665,11 +699,15 @@ func (r *CheUserNamespaceReconciler) reconcileSCCPrivileges(
 		},
 	}
 
-	return r.clusterAPI.ClientWrapper.Sync(
-		context.TODO(),
+	if err := r.clusterAPI.ClientWrapper.Sync(
+		ctx,
 		rb,
 		&clientwrapper.SyncOptions{DiffOpts: diffs.RoleBinding},
-	)
+	); err != nil {
+		return false, fmt.Errorf("failed to sync RoleBinding %s/%s: %w", rb.Namespace, rb.Name, err)
+	}
+
+	return true, nil
 }
 
 func prefixedName(name string) string {

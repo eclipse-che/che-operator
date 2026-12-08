@@ -28,6 +28,7 @@ import (
 	"github.com/eclipse-che/che-operator/pkg/reconciler"
 	"github.com/eclipse-che/che-operator/pkg/reconciler/agentsandbox"
 	"github.com/eclipse-che/che-operator/pkg/reconciler/consolelink"
+	containerbuild "github.com/eclipse-che/che-operator/pkg/reconciler/container-capabilities"
 	"github.com/eclipse-che/che-operator/pkg/reconciler/dashboard"
 	"github.com/eclipse-che/che-operator/pkg/reconciler/editorsdefinitions"
 	"github.com/eclipse-che/che-operator/pkg/reconciler/labelbackfill"
@@ -35,6 +36,7 @@ import (
 	"github.com/eclipse-che/che-operator/pkg/reconciler/proxyconfig"
 	"github.com/eclipse-che/che-operator/pkg/reconciler/selfsignedcert"
 	"github.com/eclipse-che/che-operator/pkg/reconciler/specmigration"
+	securityv1 "github.com/openshift/api/security/v1"
 	monitoringv1 "github.com/prometheus-operator/prometheus-operator/pkg/apis/monitoring/v1"
 	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/utils/ptr"
@@ -49,7 +51,6 @@ import (
 	"github.com/eclipse-che/che-operator/pkg/common/chetypes"
 	"github.com/eclipse-che/che-operator/pkg/common/infrastructure"
 	"github.com/eclipse-che/che-operator/pkg/common/utils"
-	containerbuild "github.com/eclipse-che/che-operator/pkg/deploy/container-capabilities"
 	"github.com/eclipse-che/che-operator/pkg/deploy/devfileregistry"
 	"github.com/eclipse-che/che-operator/pkg/deploy/gateway"
 	identityprovider "github.com/eclipse-che/che-operator/pkg/deploy/identity-provider"
@@ -120,7 +121,7 @@ func NewReconciler(namespace string) *CheClusterReconciler {
 	reconcilerManager.AddReconciler(imagepuller.NewImagePuller())
 
 	if infrastructure.IsOpenShift() {
-		reconcilerManager.AddReconciler(containerbuild.NewContainerCapabilitiesReconciler())
+		reconcilerManager.AddReconciler(containerbuild.NewReconciler())
 	}
 
 	if infrastructure.IsConsoleLinkEnabled() {
@@ -240,6 +241,9 @@ func (r *CheClusterReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		bld.Owns(&routev1.Route{})
 		bld.Watches(&configv1.Proxy{},
 			handler.EnqueueRequestsFromMapFunc(toClusterProxyRequestMapper),
+		)
+		bld.Watches(&securityv1.SecurityContextConstraints{},
+			handler.EnqueueRequestsFromMapFunc(toOperatorManagedObjRequestMapper),
 		)
 	} else {
 		bld.Owns(&networking.Ingress{})

@@ -53,7 +53,7 @@ func TestContainerBuildReconciler(t *testing.T) {
 	}
 
 	cheCtx := test.NewCheContextBuilder().WithObjects(dwPod).Build()
-	containerBuildReconciler := NewContainerCapabilitiesReconciler()
+	containerBuildReconciler := NewReconciler()
 
 	assert.NoError(t, test.ReconcileTwice(cheCtx, containerBuildReconciler.Reconcile))
 
@@ -68,19 +68,19 @@ func TestContainerBuildReconciler(t *testing.T) {
 	assert.NoError(t, err)
 	assert.NoError(t, test.ReconcileTwice(cheCtx, containerBuildReconciler.Reconcile))
 	assert.NoError(t, test.ExpectFound(types.NamespacedName{Name: "scc-build"}, &securityv1.SecurityContextConstraints{}))
-	assert.NoError(t, test.ExpectFound(types.NamespacedName{Name: containerBuildReconciler.containerBuildCapability.getDWOClusterRoleName()}, &rbacv1.ClusterRole{}))
+	assert.NoError(t, test.ExpectFound(types.NamespacedName{Name: containerBuildReconciler.buildCapability.getDWOClusterRoleName()}, &rbacv1.ClusterRole{}))
 
 	crb := &rbacv1.ClusterRoleBinding{}
-	assert.NoError(t, test.ExpectFound(types.NamespacedName{Name: containerBuildReconciler.containerBuildCapability.getDWOClusterRoleBindingName()}, crb))
+	assert.NoError(t, test.ExpectFound(types.NamespacedName{Name: containerBuildReconciler.buildCapability.getDWOClusterRoleBindingName()}, crb))
 	assert.Equal(t, "devworkspace-controller", crb.Subjects[0].Namespace)
-	assert.NoError(t, test.ExpectFound(types.NamespacedName{Name: containerBuildReconciler.containerBuildCapability.GetUserRoleName()}, &rbacv1.ClusterRole{}))
+	assert.NoError(t, test.ExpectFound(types.NamespacedName{Name: containerBuildReconciler.buildCapability.GetUserRoleName()}, &rbacv1.ClusterRole{}))
 	assert.NoError(t, test.ExpectFound(types.NamespacedName{Name: "scc-run"}, &securityv1.SecurityContextConstraints{}))
-	assert.NoError(t, test.ExpectFound(types.NamespacedName{Name: containerBuildReconciler.containerRunCapability.getDWOClusterRoleName()}, &rbacv1.ClusterRole{}))
+	assert.NoError(t, test.ExpectFound(types.NamespacedName{Name: containerBuildReconciler.runCapability.getDWOClusterRoleName()}, &rbacv1.ClusterRole{}))
 
 	crb = &rbacv1.ClusterRoleBinding{}
-	assert.NoError(t, test.ExpectFound(types.NamespacedName{Name: containerBuildReconciler.containerRunCapability.getDWOClusterRoleBindingName()}, crb))
+	assert.NoError(t, test.ExpectFound(types.NamespacedName{Name: containerBuildReconciler.runCapability.getDWOClusterRoleBindingName()}, crb))
 	assert.Equal(t, "devworkspace-controller", crb.Subjects[0].Namespace)
-	assert.NoError(t, test.ExpectFound(types.NamespacedName{Name: containerBuildReconciler.containerRunCapability.GetUserRoleName()}, &rbacv1.ClusterRole{}))
+	assert.NoError(t, test.ExpectFound(types.NamespacedName{Name: containerBuildReconciler.runCapability.GetUserRoleName()}, &rbacv1.ClusterRole{}))
 
 	// Disable Container capabilities
 	cheCtx.CheCluster.Spec.DevEnvironments.DisableContainerBuildCapabilities = ptr.To(true)
@@ -90,13 +90,13 @@ func TestContainerBuildReconciler(t *testing.T) {
 	assert.NoError(t, err)
 	assert.NoError(t, test.ReconcileTwice(cheCtx, containerBuildReconciler.Reconcile))
 	assert.NoError(t, test.ExpectNotFound(types.NamespacedName{Name: "scc-build"}, &securityv1.SecurityContextConstraints{}))
-	assert.NoError(t, test.ExpectNotFound(types.NamespacedName{Name: containerBuildReconciler.containerBuildCapability.getDWOClusterRoleName()}, &rbacv1.ClusterRole{}))
-	assert.NoError(t, test.ExpectNotFound(types.NamespacedName{Name: containerBuildReconciler.containerBuildCapability.getDWOClusterRoleBindingName()}, &rbacv1.ClusterRoleBinding{}))
-	assert.NoError(t, test.ExpectNotFound(types.NamespacedName{Name: containerBuildReconciler.containerBuildCapability.GetUserRoleName()}, &rbacv1.ClusterRole{}))
+	assert.NoError(t, test.ExpectNotFound(types.NamespacedName{Name: containerBuildReconciler.buildCapability.getDWOClusterRoleName()}, &rbacv1.ClusterRole{}))
+	assert.NoError(t, test.ExpectNotFound(types.NamespacedName{Name: containerBuildReconciler.buildCapability.getDWOClusterRoleBindingName()}, &rbacv1.ClusterRoleBinding{}))
+	assert.NoError(t, test.ExpectNotFound(types.NamespacedName{Name: containerBuildReconciler.buildCapability.GetUserRoleName()}, &rbacv1.ClusterRole{}))
 	assert.NoError(t, test.ExpectNotFound(types.NamespacedName{Name: "scc-run"}, &securityv1.SecurityContextConstraints{}))
-	assert.NoError(t, test.ExpectNotFound(types.NamespacedName{Name: containerBuildReconciler.containerRunCapability.getDWOClusterRoleName()}, &rbacv1.ClusterRole{}))
-	assert.NoError(t, test.ExpectNotFound(types.NamespacedName{Name: containerBuildReconciler.containerRunCapability.getDWOClusterRoleBindingName()}, &rbacv1.ClusterRoleBinding{}))
-	assert.NoError(t, test.ExpectNotFound(types.NamespacedName{Name: containerBuildReconciler.containerRunCapability.GetUserRoleName()}, &rbacv1.ClusterRole{}))
+	assert.NoError(t, test.ExpectNotFound(types.NamespacedName{Name: containerBuildReconciler.runCapability.getDWOClusterRoleName()}, &rbacv1.ClusterRole{}))
+	assert.NoError(t, test.ExpectNotFound(types.NamespacedName{Name: containerBuildReconciler.runCapability.getDWOClusterRoleBindingName()}, &rbacv1.ClusterRoleBinding{}))
+	assert.NoError(t, test.ExpectNotFound(types.NamespacedName{Name: containerBuildReconciler.runCapability.GetUserRoleName()}, &rbacv1.ClusterRole{}))
 }
 
 func TestShouldUpdateManagedSCCOnReconcile(t *testing.T) {
@@ -141,7 +141,7 @@ func TestShouldUpdateManagedSCCOnReconcile(t *testing.T) {
 	err := cheCtx.ClusterAPI.Client.Update(context.TODO(), cheCtx.CheCluster)
 	assert.NoError(t, err)
 
-	containerBuildReconciler := NewContainerCapabilitiesReconciler()
+	containerBuildReconciler := NewReconciler()
 	assert.NoError(t, test.ReconcileTwice(cheCtx, containerBuildReconciler.Reconcile))
 
 	// Verify the SCC was updated with the new capabilities including CHOWN
@@ -201,7 +201,7 @@ func TestShouldNotSyncSCCIfAlreadyExists(t *testing.T) {
 	err := cheCtx.ClusterAPI.Client.Update(context.TODO(), cheCtx.CheCluster)
 	assert.NoError(t, err)
 
-	containerBuildReconciler := NewContainerCapabilitiesReconciler()
+	containerBuildReconciler := NewReconciler()
 
 	assert.NoError(t, test.ReconcileTwice(cheCtx, containerBuildReconciler.Reconcile))
 

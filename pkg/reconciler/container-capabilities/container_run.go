@@ -14,27 +14,25 @@ package containercapabilities
 
 import (
 	chev2 "github.com/eclipse-che/che-operator/api/v2"
-	"github.com/eclipse-che/che-operator/pkg/common/constants"
 	defaults "github.com/eclipse-che/che-operator/pkg/common/operator-defaults"
 	securityv1 "github.com/openshift/api/security/v1"
 	corev1 "k8s.io/api/core/v1"
-	"k8s.io/utils/ptr"
 )
 
-type ContainerRun struct {
+type RunCapability struct {
 }
 
-func NewContainerRun() *ContainerRun {
-	return &ContainerRun{}
+func NewRunCapability() *RunCapability {
+	return &RunCapability{}
 }
 
-func (r *ContainerRun) applySCCSpec(scc *securityv1.SecurityContextConstraints) {
+func (r *RunCapability) applySCCSpec(scc *securityv1.SecurityContextConstraints) {
 	scc.AllowHostDirVolumePlugin = false
 	scc.AllowHostIPC = false
 	scc.AllowHostNetwork = false
 	scc.AllowHostPID = false
 	scc.AllowHostPorts = false
-	scc.AllowPrivilegeEscalation = ptr.To(true)
+	scc.AllowPrivilegeEscalation = new(true)
 	scc.AllowPrivilegedContainer = false
 	scc.AllowedCapabilities = []corev1.Capability{"SETUID", "SETGID", "CHOWN"}
 	scc.DefaultAddCapabilities = nil
@@ -46,7 +44,7 @@ func (r *ContainerRun) applySCCSpec(scc *securityv1.SecurityContextConstraints) 
 	scc.RequiredDropCapabilities = []corev1.Capability{"KILL", "MKNOD"}
 	scc.RunAsUser = securityv1.RunAsUserStrategyOptions{
 		Type: securityv1.RunAsUserStrategyMustRunAs,
-		UID:  ptr.To(int64(1000)),
+		UID:  new(int64(1000)),
 	}
 	scc.SELinuxContext = securityv1.SELinuxContextStrategyOptions{
 		Type:           securityv1.SELinuxStrategyMustRunAs,
@@ -69,23 +67,23 @@ func (r *ContainerRun) applySCCSpec(scc *securityv1.SecurityContextConstraints) 
 	scc.UserNamespaceLevel = securityv1.NamespaceLevelRequirePod
 }
 
-func (r *ContainerRun) GetUserRoleName() string {
+func (r *RunCapability) GetUserRoleName() string {
 	return defaults.GetCheFlavor() + "-user-container-run"
 }
 
-func (r *ContainerRun) GetUserClusterRoleBindingName() string {
+func (r *RunCapability) GetUserClusterRoleBindingName() string {
 	return defaults.GetCheFlavor() + "-user-container-run"
 }
 
-func (r *ContainerRun) getDWOClusterRoleBindingName() string {
+func (r *RunCapability) getDWOClusterRoleBindingName() string {
 	return "dev-workspace-container-run"
 }
 
-func (r *ContainerRun) getDWOClusterRoleName() string {
+func (r *RunCapability) getDWOClusterRoleName() string {
 	return "dev-workspace-container-run"
 }
 
-func (r *ContainerRun) getSCCName(cheCluster *chev2.CheCluster) string {
+func (r *RunCapability) GetConfiguredSCCName(cheCluster *chev2.CheCluster) string {
 	if cheCluster.Spec.DevEnvironments.ContainerRunConfiguration != nil {
 		return cheCluster.Spec.DevEnvironments.ContainerRunConfiguration.OpenShiftSecurityContextConstraint
 	}
@@ -93,6 +91,10 @@ func (r *ContainerRun) getSCCName(cheCluster *chev2.CheCluster) string {
 	return ""
 }
 
-func (r *ContainerRun) getDefaultSCCName() string {
-	return constants.DefaultContainerRunSccName
+func (r *RunCapability) GetSCCName(cheCluster *chev2.CheCluster) string {
+	if cheCluster.Spec.DevEnvironments.ContainerRunConfiguration != nil {
+		return cheCluster.Spec.DevEnvironments.ContainerRunConfiguration.OpenShiftSecurityContextConstraint
+	}
+
+	return DefaultContainerRunSccName
 }

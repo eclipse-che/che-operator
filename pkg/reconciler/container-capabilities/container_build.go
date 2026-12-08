@@ -14,35 +14,34 @@ package containercapabilities
 
 import (
 	chev2 "github.com/eclipse-che/che-operator/api/v2"
-	"github.com/eclipse-che/che-operator/pkg/common/constants"
 	defaults "github.com/eclipse-che/che-operator/pkg/common/operator-defaults"
+	"github.com/eclipse-che/che-operator/pkg/common/utils"
 	securityv1 "github.com/openshift/api/security/v1"
 	corev1 "k8s.io/api/core/v1"
-	"k8s.io/utils/ptr"
 )
 
-type ContainerBuild struct {
+type BuildCapability struct {
 }
 
-func NewContainerBuild() *ContainerBuild {
-	return &ContainerBuild{}
+func NewBuildCapability() *BuildCapability {
+	return &BuildCapability{}
 }
 
-func (r *ContainerBuild) GetUserRoleName() string {
+func (r *BuildCapability) GetUserRoleName() string {
 	return defaults.GetCheFlavor() + "-user-container-build"
 }
 
-func (r *ContainerBuild) GetUserClusterRoleBindingName() string {
+func (r *BuildCapability) GetUserClusterRoleBindingName() string {
 	return defaults.GetCheFlavor() + "-user-container-build"
 }
 
-func (r *ContainerBuild) applySCCSpec(scc *securityv1.SecurityContextConstraints) {
+func (r *BuildCapability) applySCCSpec(scc *securityv1.SecurityContextConstraints) {
 	scc.AllowHostDirVolumePlugin = false
 	scc.AllowHostIPC = false
 	scc.AllowHostNetwork = false
 	scc.AllowHostPID = false
 	scc.AllowHostPorts = false
-	scc.AllowPrivilegeEscalation = ptr.To(true)
+	scc.AllowPrivilegeEscalation = new(true)
 	scc.AllowPrivilegedContainer = false
 	scc.AllowedCapabilities = []corev1.Capability{"SETUID", "SETGID"}
 	scc.DefaultAddCapabilities = nil
@@ -64,22 +63,21 @@ func (r *ContainerBuild) applySCCSpec(scc *securityv1.SecurityContextConstraints
 	}
 }
 
-func (r *ContainerBuild) getDWOClusterRoleName() string {
+func (r *BuildCapability) getDWOClusterRoleName() string {
 	return "dev-workspace-container-build"
 }
 
-func (r *ContainerBuild) getDWOClusterRoleBindingName() string {
+func (r *BuildCapability) getDWOClusterRoleBindingName() string {
 	return "dev-workspace-container-build"
 }
 
-func (r *ContainerBuild) getSCCName(cheCluster *chev2.CheCluster) string {
+func (r *BuildCapability) GetConfiguredSCCName(cheCluster *chev2.CheCluster) string {
 	if cheCluster.Spec.DevEnvironments.ContainerBuildConfiguration != nil {
 		return cheCluster.Spec.DevEnvironments.ContainerBuildConfiguration.OpenShiftSecurityContextConstraint
 	}
-
 	return ""
 }
 
-func (r *ContainerBuild) getDefaultSCCName() string {
-	return constants.DefaultContainerBuildSccName
+func (r *BuildCapability) GetSCCName(cheCluster *chev2.CheCluster) string {
+	return utils.ValueOrDef(r.GetConfiguredSCCName(cheCluster), DefaultContainerBuildSccName)
 }
