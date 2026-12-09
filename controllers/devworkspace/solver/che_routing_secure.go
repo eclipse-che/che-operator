@@ -31,6 +31,7 @@ import (
 	"github.com/eclipse-che/che-operator/pkg/common/chetypes"
 	"github.com/eclipse-che/che-operator/pkg/common/constants"
 	"github.com/eclipse-che/che-operator/pkg/common/infrastructure"
+	operatordefaults "github.com/eclipse-che/che-operator/pkg/common/operator-defaults"
 	"github.com/eclipse-che/che-operator/pkg/common/utils"
 	"github.com/eclipse-che/che-operator/pkg/deploy/gateway"
 	"github.com/eclipse-che/che-operator/pkg/provision/resources"
@@ -496,6 +497,7 @@ func getOAuthProxyTokenSecretName(routing *dwo.DevWorkspaceRouting) string {
 // and must be authenticated by the oauth-proxy sidecar.
 func isOAuthProxyEndpoint(e dwo.Endpoint) bool {
 	return e.Secure &&
+		!operatordefaults.IsSecureEndpointsDisabled() &&
 		infrastructure.IsOpenShiftOAuthEnabled() &&
 		dw.EndpointExposure(e.Exposure) == dw.PublicEndpointExposure &&
 		e.Attributes.GetString(urlRewriteSupportedEndpointAttributeName, nil) != "true"

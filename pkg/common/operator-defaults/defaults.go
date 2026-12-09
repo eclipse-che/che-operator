@@ -50,6 +50,7 @@ var (
 	defaultOpenVSXRegistryEnabled                           string
 	defaultDashboardHeaderMessageText                       string
 	defaultDevfileRegistryExternalDevfileRegistries         string
+	defaultDisableSecureEndpoints                           string
 
 	initialized = false
 
@@ -73,6 +74,7 @@ func Initialize() {
 	defaultPluginRegistryOpenVSXURL = os.Getenv("CHE_DEFAULT_SPEC_COMPONENTS_PLUGINREGISTRY_OPENVSXURL")
 	defaultDashboardHeaderMessageText = os.Getenv("CHE_DEFAULT_SPEC_COMPONENTS_DASHBOARD_HEADERMESSAGE_TEXT")
 	defaultDevfileRegistryExternalDevfileRegistries = os.Getenv("CHE_DEFAULT_SPEC_COMPONENTS_DEVFILEREGISTRY_EXTERNAL_DEVFILE_REGISTRIES")
+	defaultDisableSecureEndpoints = os.Getenv("CHE_OPERATOR_DISABLE_SECURE_ENDPOINTS")
 
 	defaultCheServerImage = ensureEnv(utils.GetArchitectureDependentEnvName("RELATED_IMAGE_che_server"))
 	defaultDashboardImage = ensureEnv(utils.GetArchitectureDependentEnvName("RELATED_IMAGE_dashboard"))
@@ -239,6 +241,11 @@ func GetDevEnvironmentsContainerSecurityContext() string {
 func GetDevEnvironmentsDisableContainerBuildCapabilities() string {
 	checkInitialized()
 	return defaultDevEnvironmentsDisableContainerBuildCapabilities
+}
+
+func IsSecureEndpointsDisabled() bool {
+	checkInitialized()
+	return defaultDisableSecureEndpoints == "true"
 }
 
 func PatchDefaultImageName(checluster interface{}, imageName string) string {
