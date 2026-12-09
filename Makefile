@@ -918,19 +918,21 @@ wait-eclipseche-reconciled: SHELL := /bin/bash
 wait-eclipseche-reconciled: ## Wait until Eclipse Che is reconciled
 	echo "[INFO] Waiting for the CheCluster reconciliation"
 
+	$(K8S_CLI) rollout status deployment/che-operator -n "$(NAMESPACE)" --timeout=120s
+
 	deadline=$$((SECONDS + 600))
 	pods=""
 
 	while (( SECONDS < deadline )); do
-		pods=$$(oc get pod \
+		pods=$$($(K8S_CLI) get pod \
 			-l "app.kubernetes.io/component=che-operator" \
 			-n "$(NAMESPACE)" \
 			-o jsonpath='{.items[*].metadata.name}' 2>/dev/null) || pods=""
 
 		# Avoid grep -q: with pipefail, an early grep exit can cause
-		# oc logs to fail with SIGPIPE.
+		# CLI logs to fail with SIGPIPE.
 		if [[ $$(wc -w <<< "$$pods") -eq 1 ]] && \
-			oc logs "$$pods" -n "$(NAMESPACE)" 2>/dev/null | \
+			$(K8S_CLI) logs "$$pods" -n "$(NAMESPACE)" 2>/dev/null | \
 			grep "Successfully reconciled" >/dev/null; then
 			echo "[INFO] CheCluster successfully reconciled"
 			exit 0
@@ -940,4 +942,5 @@ wait-eclipseche-reconciled: ## Wait until Eclipse Che is reconciled
 	done
 
 	echo "[ERROR] Timed out waiting for the CheCluster reconciliation"
+
 	exit 1

@@ -54,13 +54,17 @@ init() {
     esac
     shift 1
   done
+  if [[ "$PREPARE_COMMUNITY_OPERATORS_UPDATE" == "true" ]] && [[ ! "$RELEASE" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    echo "[ERROR] Release version must be specified and match X.Y.Z format, e.g. '7.125.0'"
+    exit 1
+  fi
   [ -z "$QUAY_ECLIPSE_CHE_USERNAME" ] && echo "[ERROR] QUAY_ECLIPSE_CHE_USERNAME is not set" && exit 1
   [ -z "$QUAY_ECLIPSE_CHE_PASSWORD" ] && echo "[ERROR] QUAY_ECLIPSE_CHE_PASSWORD is not set" && exit 1
   command -v skopeo >/dev/null 2>&1 || { echo "[ERROR] skopeo is not installed. Abort."; exit 1; }
 }
 
 usage () {
-  echo "Usage:   $0 [RELEASE_VERSION] --push-olm-bundles --push-git-changes"
+  echo "Usage:   $0 [RELEASE_VERSION] --push-olm-bundles --push-git-changes --prepare-community-operators-update"
   echo -e "\t--push-olm-bundles: to push OLM bundle images to quay.io and update catalog image. This flag should be omitted "
   echo -e "\t\tif already a greater version released. For instance, we are releasing 7.9.3 version but"
   echo -e "\t\t7.10.0 already exists. Otherwise it breaks the linear update path of the stable channel."
@@ -272,7 +276,7 @@ createPRToMainBranch() {
 }
 
 prepareCommunityOperatorsUpdate() {
-  . "${OPERATOR_REPO}/build/scripts/release/prepare-community-operators-update.sh" $FORCE_UPDATE
+  . "${OPERATOR_REPO}/build/scripts/release/prepare-community-operators-update.sh" "$RELEASE" $FORCE_UPDATE
 }
 
 run() {

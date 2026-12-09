@@ -69,7 +69,14 @@ getPullRequestCatalogImage() {
       ;;
   esac
 
-  echo "quay.io/eclipse/eclipse-che-olm-catalog:pr-${pr_number}-${short_sha}-${arch}"
+  local image="quay.io/eclipse/eclipse-che-olm-catalog:pr-${pr_number}-${short_sha}-${arch}"
+
+  if ! opm render "$image" &>/dev/null; then
+    echo "[ERROR] Catalog image '${image}' not found." >&2
+    return 1
+  fi
+
+  echo "$image"
 }
 
 # Prints the bundle names of the given catalog image, sorted by version in ascending order.

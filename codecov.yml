@@ -1,0 +1,63 @@
+#
+# Copyright (c) 2019-2026 Red Hat, Inc.
+# This program and the accompanying materials are made
+# available under the terms of the Eclipse Public License 2.0
+# which is available at https://www.eclipse.org/legal/epl-2.0/
+#
+# SPDX-License-Identifier: EPL-2.0
+#
+# Contributors:
+#   Red Hat, Inc. - initial API and implementation
+#
+
+codecov:
+  require_ci_to_pass: yes
+
+coverage:
+  precision: 2
+  round: down
+  range: "50...100"
+
+  status:
+    project:
+      default:
+        target: auto
+        threshold: 1%
+    patch:
+      default:
+        target: auto
+        threshold: 1%
+
+# Carry forward coverage from previous successful uploads when a flag's
+# report is missing (e.g. a CI run failed and skipped uploading).
+# This prevents patch coverage from dropping drastically due to incomplete
+# data. carryforward only works when uploads use Codecov flags
+# (the CODECOV workflow uploads with flags: unit-tests).
+flag_management:
+  default_rules:
+    carryforward: true
+
+flags:
+  unit-tests:
+    carryforward: true
+
+# Ignore files/directories that unit tests do not cover.
+ignore:
+  - "vendor/**"                 # Vendored dependencies
+  - "**/zz_generated*.go"       # controller-gen generated code
+  - "**/mock_*.go"              # Generated mocks
+  - "**/*_mock.go"              # Generated mocks (alternate naming)
+  - "**/fake_*.go"             # Testing fakes
+  - "pkg/common/test/**"        # Test helpers
+  - "bundle/**"                 # OLM bundle manifests
+  - "config/**"                 # Kustomize/CRD manifests
+  - "deploy/**"                 # Deployment manifests
+  - "olm-catalog/**"            # OLM catalog
+  - "helmcharts/**"             # Helm charts
+  - "build/**"                  # Build/CI scripts
+  - "hack/**"                   # Dev scripts
+  - "editors-definitions/**"    # Static editor definitions
+
+comment:
+  layout: "reach,diff,flags,files"
+  behavior: default
