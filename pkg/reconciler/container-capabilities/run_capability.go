@@ -15,6 +15,7 @@ package containercapabilities
 import (
 	chev2 "github.com/eclipse-che/che-operator/api/v2"
 	defaults "github.com/eclipse-che/che-operator/pkg/common/operator-defaults"
+	"github.com/eclipse-che/che-operator/pkg/common/utils"
 	securityv1 "github.com/openshift/api/security/v1"
 	corev1 "k8s.io/api/core/v1"
 )
@@ -92,9 +93,5 @@ func (r *RunCapability) GetConfiguredSCCName(cheCluster *chev2.CheCluster) strin
 }
 
 func (r *RunCapability) GetSCCName(cheCluster *chev2.CheCluster) string {
-	if cheCluster.Spec.DevEnvironments.ContainerRunConfiguration != nil {
-		return cheCluster.Spec.DevEnvironments.ContainerRunConfiguration.OpenShiftSecurityContextConstraint
-	}
-
-	return DefaultContainerRunSccName
+	return utils.ValueOrDef(r.GetConfiguredSCCName(cheCluster), DefaultContainerRunSccName)
 }

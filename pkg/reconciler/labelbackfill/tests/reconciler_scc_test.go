@@ -53,8 +53,8 @@ var _ = Describe("LabelBackfillReconciler Container Capabilities SCC", func() {
 			It("should add the part-of label to both SCCs", func() {
 				Expect(test.ReconcileTwice(cheCtx, reconciler.Reconcile)).To(Succeed())
 
-				validateSCCPartOfLabel(cheCtx, containercapabilities.DefaultContainerRunSccName)
-				validateSCCPartOfLabel(cheCtx, containercapabilities.DefaultContainerBuildSccName)
+				validateSCCPartOfLabel(containercapabilities.DefaultContainerRunSccName)
+				validateSCCPartOfLabel(containercapabilities.DefaultContainerBuildSccName)
 			})
 		})
 
@@ -88,11 +88,11 @@ var _ = Describe("LabelBackfillReconciler Container Capabilities SCC", func() {
 					Build()
 			})
 
-			It("should add the part-of label to the custom SCCs", func() {
+			It("should not add the part-of label to the custom SCCs", func() {
 				Expect(test.ReconcileTwice(cheCtx, reconciler.Reconcile)).To(Succeed())
 
-				validateSCCPartOfLabel(cheCtx, "custom-run-scc")
-				validateSCCPartOfLabel(cheCtx, "custom-build-scc")
+				validateSCCHasNoPartOfLabel("custom-run-scc")
+				validateSCCHasNoPartOfLabel("custom-build-scc")
 			})
 		})
 
@@ -131,9 +131,16 @@ func scc(name string) *securityv1.SecurityContextConstraints {
 	}
 }
 
-func validateSCCPartOfLabel(cheCtx *chetypes.CheContext, name string) {
+func validateSCCPartOfLabel(name string) {
 	updated := &securityv1.SecurityContextConstraints{}
 	key := types.NamespacedName{Name: name}
-	Expect(cheCtx.ClusterAPI.Client.Get(cheCtx.Context, key, updated)).To(Succeed())
+	Expect(test.ExpectFound(key, updated)).To(Succeed())
 	Expect(updated.GetLabels()[constants.KubernetesPartOfLabelKey]).To(Equal(constants.CheEclipseOrg))
+}
+
+func validateSCCHasNoPartOfLabel(name string) {
+	updated := &securityv1.SecurityContextConstraints{}
+	key := types.NamespacedName{Name: name}
+	Expect(test.ExpectFound(key, updated)).To(Succeed())
+	Expect(updated.GetLabels()).ToNot(HaveKey(constants.KubernetesPartOfLabelKey))
 }

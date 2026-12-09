@@ -20,7 +20,6 @@ import (
 	"github.com/eclipse-che/che-operator/pkg/common/infrastructure"
 	defaults "github.com/eclipse-che/che-operator/pkg/common/operator-defaults"
 	"github.com/eclipse-che/che-operator/pkg/common/test"
-	"github.com/eclipse-che/che-operator/pkg/deploy"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	securityv1 "github.com/openshift/api/security/v1"
@@ -173,11 +172,11 @@ var _ = Describe("Container Capabilities Reconciler", func() {
 
 				sccBuild := &securityv1.SecurityContextConstraints{}
 				Expect(test.ExpectFound(types.NamespacedName{Name: "scc-build"}, sccBuild)).To(Succeed())
-				Expect(sccBuild.Labels[deploy.GetManagedByLabel()]).To(BeEmpty())
+				Expect(sccBuild.Labels[constants.KubernetesManagedByLabelKey]).To(BeEmpty())
 
 				sccRun := &securityv1.SecurityContextConstraints{}
 				Expect(test.ExpectFound(types.NamespacedName{Name: "scc-run"}, sccRun)).To(Succeed())
-				Expect(sccRun.Labels[deploy.GetManagedByLabel()]).To(BeEmpty())
+				Expect(sccRun.Labels[constants.KubernetesManagedByLabelKey]).To(BeEmpty())
 			})
 
 			It("should not delete the unmanaged SCC once disabled", func() {

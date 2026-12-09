@@ -22,7 +22,7 @@ import (
 
 var Scc = &sccHandler{
 	suppressDiff:       false,
-	allowForceRecreate: true,
+	allowForceRecreate: false,
 	diff: cmp.Options{
 		cmpopts.IgnoreFields(securityv1.SecurityContextConstraints{}, "TypeMeta", "Priority"),
 	},

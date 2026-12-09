@@ -102,6 +102,10 @@ func (r *CapabilitiesReconciler) syncCapability(cheCtx *chetypes.CheContext, cc 
 		return nil
 	}
 
+	if err := r.syncSCC(cheCtx, cc); err != nil {
+		return err
+	}
+
 	if err := r.syncDWOClusterRole(cheCtx, cc); err != nil {
 		return err
 	}
@@ -114,10 +118,6 @@ func (r *CapabilitiesReconciler) syncCapability(cheCtx *chetypes.CheContext, cc 
 		return err
 	}
 
-	if err := r.syncSCC(cheCtx, cc); err != nil {
-		return err
-	}
-
 	return nil
 }
 
@@ -125,7 +125,7 @@ func (r *CapabilitiesReconciler) syncSCC(cheCtx *chetypes.CheContext, cc Contain
 	scc := &securityv1.SecurityContextConstraints{}
 	if exists, err := resources.Scc.Get(cheCtx, cc.GetSCCName(cheCtx.CheCluster), scc); exists {
 		if chelabels.IsOperatorManaged(scc.Labels, defaults.GetCheFlavor()) {
-			// SCC exists and created by operator (custom SCC won't be updated).
+			// SCC exists and is managed by the operator (custom SCC won't be updated).
 			// Remove priority, see details https://issues.redhat.com/browse/CRW-389
 			scc.Priority = nil
 			// Merge desired spec fields into the cluster SCC to preserve k8s defaults
@@ -147,7 +147,8 @@ func (r *CapabilitiesReconciler) syncSCC(cheCtx *chetypes.CheContext, cc Contain
 		}
 		cc.applySCCSpec(scc)
 
-		// Additional guard against custom SCC without `app.kubernetes.io/part-of=che.eclipse.org` label.
+		// The SCC may exist but be invisible to the label-filtered cache (e.g. a custom SCC
+		// without the `app.kubernetes.io/part-of=che.eclipse.org` label); never overwrite it.
 		return client.IgnoreAlreadyExists(resources.Scc.Sync(cheCtx, scc))
 	} else {
 		return err

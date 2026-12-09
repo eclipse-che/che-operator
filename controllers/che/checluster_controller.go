@@ -28,7 +28,7 @@ import (
 	"github.com/eclipse-che/che-operator/pkg/reconciler"
 	"github.com/eclipse-che/che-operator/pkg/reconciler/agentsandbox"
 	"github.com/eclipse-che/che-operator/pkg/reconciler/consolelink"
-	containerbuild "github.com/eclipse-che/che-operator/pkg/reconciler/container-capabilities"
+	containercapabilities "github.com/eclipse-che/che-operator/pkg/reconciler/container-capabilities"
 	"github.com/eclipse-che/che-operator/pkg/reconciler/dashboard"
 	editorsdefinitions "github.com/eclipse-che/che-operator/pkg/reconciler/editors-definitions"
 	"github.com/eclipse-che/che-operator/pkg/reconciler/labelbackfill"
@@ -121,7 +121,7 @@ func NewReconciler(namespace string) *CheClusterReconciler {
 	reconcilerManager.AddReconciler(imagepuller.NewImagePuller())
 
 	if infrastructure.IsOpenShift() {
-		reconcilerManager.AddReconciler(containerbuild.NewReconciler())
+		reconcilerManager.AddReconciler(containercapabilities.NewReconciler())
 	}
 
 	if infrastructure.IsConsoleLinkEnabled() {

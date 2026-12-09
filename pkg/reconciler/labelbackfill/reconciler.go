@@ -101,10 +101,10 @@ func (r *LabelBackfillReconciler) backfillKnownObjects(cheCtx *chetypes.CheConte
 	}
 
 	if infrastructure.IsOpenShift() {
-		if err := r.backfillSCC(cheCtx, containercapabilities.NewBuildCapability()); err != nil {
+		if err := r.backfillSCC(cheCtx, containercapabilities.DefaultContainerRunSccName); err != nil {
 			return err
 		}
-		if err := r.backfillSCC(cheCtx, containercapabilities.NewRunCapability()); err != nil {
+		if err := r.backfillSCC(cheCtx, containercapabilities.DefaultContainerBuildSccName); err != nil {
 			return err
 		}
 	}
@@ -177,8 +177,8 @@ func (r *LabelBackfillReconciler) backfillGitTrustedCertsConfigMap(cheCtx *chety
 	return r.backfillPartOfLabel(cheCtx, key, &corev1.ConfigMap{})
 }
 
-func (r *LabelBackfillReconciler) backfillSCC(cheCtx *chetypes.CheContext, capability containercapabilities.ContainerCapability) error {
-	key := client.ObjectKey{Name: capability.GetSCCName(cheCtx.CheCluster)}
+func (r *LabelBackfillReconciler) backfillSCC(cheCtx *chetypes.CheContext, name string) error {
+	key := client.ObjectKey{Name: name}
 
 	return r.backfillPartOfLabel(cheCtx, key, &securityv1.SecurityContextConstraints{})
 }

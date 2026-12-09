@@ -668,10 +668,6 @@ func (r *CheUserNamespaceReconciler) reconcileSCCPrivileges(
 		return false, fmt.Errorf("failed to get ClusterRole %s: %w", containerCapability.GetUserRoleName(), err)
 	}
 	if !exists {
-		logger.Info(
-			fmt.Sprintf("SCC privileges reconciliation skipped because ClusterRole %s is missing", containerCapability.GetUserRoleName()),
-			"namespace", targetNs,
-		)
 		return false, nil
 	}
 
