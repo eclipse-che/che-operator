@@ -49,6 +49,19 @@ func (h *configMapHandler) Sync(cheCtx *chetypes.CheContext, cm *corev1.ConfigMa
 	)
 }
 
+func (h *configMapHandler) Get(cheCtx *chetypes.CheContext, name string, namespace string, cm *corev1.ConfigMap) (bool, error) {
+	return syncher.GetObject(
+		cheCtx,
+		name,
+		namespace,
+		cm,
+	)
+}
+
+func (h *configMapHandler) Delete(cheCtx *chetypes.CheContext, name string, namespace string) error {
+	return syncher.Delete(cheCtx, name, namespace, &corev1.ConfigMap{})
+}
+
 // List returns the config maps in the given namespace matching the labels
 // (optional) and annotations (optional). A config map matches when all the given
 // labels and annotations are present with exactly the given values; annotations

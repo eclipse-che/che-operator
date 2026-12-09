@@ -13,6 +13,8 @@
 package containercapabilities
 
 import (
+	"fmt"
+
 	chev2 "github.com/eclipse-che/che-operator/api/v2"
 	"github.com/eclipse-che/che-operator/pkg/common/chelabels"
 	"github.com/eclipse-che/che-operator/pkg/provision/resources"
@@ -62,7 +64,9 @@ func (r *CapabilitiesReconciler) Reconcile(cheCtx *chetypes.CheContext) (reconci
 	// with default values, see `api/v2/checluster_webhook.go` and `api/v2/checluster_types.go` (for default values).
 	if cheCtx.CheCluster.IsContainerBuildCapabilitiesEnabled() {
 		if err := r.syncCapability(cheCtx, r.buildCapability); err != nil {
-			return reconcile.Result{}, false, err
+			return reconcile.Result{},
+				false,
+				fmt.Errorf("failed to reconcile Build capabilities: %w", err)
 		}
 	} else {
 		if err := r.deleteCapability(cheCtx, r.buildCapability); err != nil {
@@ -72,7 +76,10 @@ func (r *CapabilitiesReconciler) Reconcile(cheCtx *chetypes.CheContext) (reconci
 
 	if cheCtx.CheCluster.IsContainerRunCapabilitiesEnabled() {
 		if err := r.syncCapability(cheCtx, r.runCapability); err != nil {
-			return reconcile.Result{}, false, err
+			return reconcile.Result{},
+				false,
+				fmt.Errorf("failed to reconcile Run capabilities: %w", err)
+
 		}
 	} else {
 		if err := r.deleteCapability(cheCtx, r.runCapability); err != nil {

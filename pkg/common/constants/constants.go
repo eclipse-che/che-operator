@@ -23,14 +23,6 @@ const (
 	DefaultOAuthProxyCookieExpireSeconds         = int32(86400)
 	DefaultOAuthProxyResolveImageFromImageStream = true
 
-	// PluginRegistry
-	DefaultPluginRegistryMemoryLimit                          = "256Mi"
-	DefaultPluginRegistryMemoryLimitEmbeddedOpenVSXRegistry   = "4Gi"
-	DefaultPluginRegistryMemoryRequest                        = "32Mi"
-	DefaultPluginRegistryMemoryRequestEmbeddedOpenVSXRegistry = "512Mi"
-	DefaultPluginRegistryCpuLimit                             = "500m"
-	DefaultPluginRegistryCpuRequest                           = "100m"
-
 	// OpenVSXRegistry Common
 	OpenVSXCredentialsSecret = "openvsx-credentials"
 

@@ -285,7 +285,7 @@ func GetConfigmapForGatewayConfig(
 			Kind:       "ConfigMap",
 		},
 		ObjectMeta: metav1.ObjectMeta{
-			Name:      GatewayConfigMapNamePrefix + componentName,
+			Name:      GetConfigmapName(componentName),
 			Namespace: cheCtx.CheCluster.Namespace,
 			Labels: labels.Merge(
 				deploy.GetLabels(gatewayConfigComponentName),
@@ -302,6 +302,10 @@ func GetConfigmapForGatewayConfig(
 	}
 
 	return ret, nil
+}
+
+func GetConfigmapName(componentName string) string {
+	return GatewayConfigMapNamePrefix + componentName
 }
 
 func getGatewayServiceAccountSpec(instance *chev2.CheCluster) corev1.ServiceAccount {

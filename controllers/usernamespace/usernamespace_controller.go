@@ -658,7 +658,7 @@ func (r *CheUserNamespaceReconciler) reconcileSCCPrivileges(
 	// a dangling RoleBinding referencing a non-existent ClusterRole. When the container
 	// build/run capability is enabled in the CheCluster, the main controller requires
 	// some time to provision the ClusterRole resource.
-	// See pkg/reconciler/container-capabilities/container_capabilities.go
+	// See pkg/reconciler/container-capabilities/capabilities_reconciler.go
 	exists, err := r.clusterAPI.ClientWrapper.GetIgnoreNotFound(
 		ctx,
 		types.NamespacedName{Name: containerCapability.GetUserRoleName()},
