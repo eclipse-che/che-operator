@@ -665,3 +665,77 @@ func TestUpdateOauthTokenRefreshEnv(t *testing.T) {
 		})
 	}
 }
+
+func TestUpdateAllowedSourcesEnv(t *testing.T) {
+	type testCase struct {
+		name            string
+		cheCluster      *chev2.CheCluster
+		expectedPresent bool
+		expectedUrls    string
+	}
+
+	testCases := []testCase{
+		{
+			name: "Test allowed sources URLs are propagated",
+			cheCluster: &chev2.CheCluster{
+				ObjectMeta: metav1.ObjectMeta{
+					Namespace: "eclipse-che",
+					Name:      "eclipse-che",
+				},
+				Spec: chev2.CheClusterSpec{
+					DevEnvironments: chev2.CheClusterDevEnvironments{
+						AllowedSources: &chev2.AllowedSources{
+							Urls: []string{"https://example.com/*", "https://github.com/eclipse-che"},
+						},
+					},
+				},
+			},
+			expectedPresent: true,
+			expectedUrls:    "https://example.com/*,https://github.com/eclipse-che",
+		},
+		{
+			name: "Test allowed sources env is not set when URLs are empty",
+			cheCluster: &chev2.CheCluster{
+				ObjectMeta: metav1.ObjectMeta{
+					Namespace: "eclipse-che",
+					Name:      "eclipse-che",
+				},
+				Spec: chev2.CheClusterSpec{
+					DevEnvironments: chev2.CheClusterDevEnvironments{
+						AllowedSources: &chev2.AllowedSources{},
+					},
+				},
+			},
+			expectedPresent: false,
+		},
+		{
+			name: "Test allowed sources env is not set when not configured",
+			cheCluster: &chev2.CheCluster{
+				ObjectMeta: metav1.ObjectMeta{
+					Namespace: "eclipse-che",
+					Name:      "eclipse-che",
+				},
+			},
+			expectedPresent: false,
+		},
+	}
+
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			test.StartOn(infrastructure.OpenShiftV4)
+
+			cheCtx := test.NewCheContextBuilder().WithCheCluster(testCase.cheCluster).Build()
+
+			serverReconciler := NewCheServerReconciler()
+			cheEnv, err := serverReconciler.getConfigMapData(cheCtx)
+
+			assert.NoError(t, err)
+
+			if testCase.expectedPresent {
+				assert.Equal(t, testCase.expectedUrls, cheEnv["CHE_ALLOWED__SOURCES__URLS"])
+			} else {
+				assert.NotContains(t, cheEnv, "CHE_ALLOWED__SOURCES__URLS")
+			}
+		})
+	}
+}
