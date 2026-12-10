@@ -85,6 +85,9 @@ type CheClusterDevEnvironments struct {
 	// GatewayContainer configuration.
 	// +optional
 	GatewayContainer *Container `json:"gatewayContainer,omitempty"`
+	// OAuthProxyContainer configuration.
+	// +optional
+	OAuthProxyContainer *Container `json:"oAuthProxyContainer,omitempty"`
 	// Project clone container configuration.
 	// +optional
 	ProjectCloneContainer *Container `json:"projectCloneContainer,omitempty"`

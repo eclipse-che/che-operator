@@ -183,9 +183,19 @@ func oauthScopeConfig(instance *chev2.CheCluster) string {
 	return ""
 }
 
-// resolveOpenShiftOAuthProxyImage resolves the oauth-proxy image from the cluster's own
+func GetOpenShiftOAuthProxyImage(cheCtx *chetypes.CheContext) string {
+	if cheCtx.CheCluster.IsCheFlavor() && cheCtx.CheCluster.IsOAuthProxyImageResolutionFromImageStreamEnabled() {
+		if image := resolveOpenShiftOAuthProxyImageFromImageStream(cheCtx); image != "" {
+			return image
+		}
+	}
+
+	return defaults.GetGatewayOpenShiftAuthenticationSidecarImage(cheCtx.CheCluster)
+}
+
+// resolveOpenShiftOAuthProxyImageFromImageStream resolves the oauth-proxy image from the cluster's own
 // openshift/oauth-proxy ImageStream. Returns empty string when unavailable.
-func resolveOpenShiftOAuthProxyImage(cheCtx *chetypes.CheContext) string {
+func resolveOpenShiftOAuthProxyImageFromImageStream(cheCtx *chetypes.CheContext) string {
 	imageStream := &unstructured.Unstructured{}
 	imageStream.SetGroupVersionKind(schema.GroupVersionKind{
 		Group:   "image.openshift.io",
@@ -244,13 +254,7 @@ func getOauthProxyContainerSpec(cheCtx *chetypes.CheContext) corev1.Container {
 	var image, probePath string
 	var args = []string{"--config=/etc/oauth-proxy/oauth-proxy.cfg"}
 	if infrastructure.IsOpenShiftOAuthEnabled() {
-		// Guarded to upstream Che only; downstream manages its own oauth-proxy image.
-		if cheCtx.CheCluster.IsCheFlavor() && cheCtx.CheCluster.IsOAuthProxyImageResolutionFromImageStreamEnabled() {
-			image = resolveOpenShiftOAuthProxyImage(cheCtx)
-		}
-		if image == "" {
-			image = defaults.GetGatewayOpenShiftAuthenticationSidecarImage(cheCtx.CheCluster)
-		}
+		image = GetOpenShiftOAuthProxyImage(cheCtx)
 		probePath = "/oauth/healthz"
 	} else {
 		image = defaults.GetGatewayKubernetesAuthenticationSidecarImage(cheCtx.CheCluster)
