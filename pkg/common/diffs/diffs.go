@@ -17,6 +17,7 @@ import (
 	"reflect"
 
 	chev1alpha1 "github.com/che-incubator/kubernetes-image-puller-operator/api/v1alpha1"
+	controllerv1alpha1 "github.com/devfile/devworkspace-operator/apis/controller/v1alpha1"
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
 	securityv1 "github.com/openshift/api/security/v1"
@@ -71,6 +72,15 @@ func ConfigMap(labelKeys []string, annotationKeys []string) cmp.Options {
 	return cmp.Options{
 		cmpopts.IgnoreFields(corev1.ConfigMap{}, "TypeMeta"),
 		cmpMetadata(labelKeys, annotationKeys),
+	}
+}
+
+// DevWorkspaceOperatorConfig compares the configuration and the given labels only
+func DevWorkspaceOperatorConfig(labelKeys []string) cmp.Options {
+	return cmp.Options{
+		cmpopts.IgnoreFields(controllerv1alpha1.DevWorkspaceOperatorConfig{}, "TypeMeta"),
+		cmpopts.EquateEmpty(),
+		cmpMetadata(labelKeys, nil),
 	}
 }
 
