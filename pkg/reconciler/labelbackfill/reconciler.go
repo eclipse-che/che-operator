@@ -23,9 +23,7 @@ import (
 	"github.com/eclipse-che/che-operator/pkg/common/utils"
 	"github.com/eclipse-che/che-operator/pkg/provision/clientwrapper"
 	"github.com/eclipse-che/che-operator/pkg/reconciler"
-	containercapabilities "github.com/eclipse-che/che-operator/pkg/reconciler/container-capabilities"
 	consolev1 "github.com/openshift/api/console/v1"
-	securityv1 "github.com/openshift/api/security/v1"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/utils/ptr"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -100,15 +98,6 @@ func (r *LabelBackfillReconciler) backfillKnownObjects(cheCtx *chetypes.CheConte
 		return err
 	}
 
-	if infrastructure.IsOpenShift() {
-		if err := r.backfillSCC(cheCtx, containercapabilities.DefaultContainerRunSccName); err != nil {
-			return err
-		}
-		if err := r.backfillSCC(cheCtx, containercapabilities.DefaultContainerBuildSccName); err != nil {
-			return err
-		}
-	}
-
 	return nil
 }
 
@@ -175,12 +164,6 @@ func (r *LabelBackfillReconciler) backfillGitTrustedCertsConfigMap(cheCtx *chety
 	}
 
 	return r.backfillPartOfLabel(cheCtx, key, &corev1.ConfigMap{})
-}
-
-func (r *LabelBackfillReconciler) backfillSCC(cheCtx *chetypes.CheContext, name string) error {
-	key := client.ObjectKey{Name: name}
-
-	return r.backfillPartOfLabel(cheCtx, key, &securityv1.SecurityContextConstraints{})
 }
 
 func (r *LabelBackfillReconciler) backfillPartOfLabel(cheCtx *chetypes.CheContext, key client.ObjectKey, obj client.Object) error {
