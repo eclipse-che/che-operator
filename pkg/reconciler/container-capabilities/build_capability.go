@@ -71,13 +71,13 @@ func (r *BuildCapability) getDWOClusterRoleBindingName() string {
 	return "dev-workspace-container-build"
 }
 
-func (r *BuildCapability) GetConfiguredSCCName(cheCluster *chev2.CheCluster) string {
+func (r *BuildCapability) GetSCCName(cheCluster *chev2.CheCluster) string {
 	if cheCluster.Spec.DevEnvironments.ContainerBuildConfiguration != nil {
 		return cheCluster.Spec.DevEnvironments.ContainerBuildConfiguration.OpenShiftSecurityContextConstraint
 	}
 	return ""
 }
 
-func (r *BuildCapability) GetSCCName(cheCluster *chev2.CheCluster) string {
-	return utils.ValueOrDef(r.GetConfiguredSCCName(cheCluster), DefaultContainerBuildSccName)
+func (r *BuildCapability) GetSCCNameOrDefault(cheCluster *chev2.CheCluster) string {
+	return utils.ValueOrDef(r.GetSCCName(cheCluster), DefaultContainerBuildSccName)
 }

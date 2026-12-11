@@ -285,32 +285,34 @@ func (r *CheUserNamespaceReconciler) Reconcile(ctx context.Context, req ctrl.Req
 		return ctrl.Result{}, err
 	}
 
-	if done, err := r.reconcileSCCPrivileges(
-		ctx,
-		info.Username,
-		req.Name,
-		containercapabilities.NewBuildCapability(),
-		checluster.IsContainerBuildCapabilitiesEnabled(),
-	); !done {
-		if err != nil {
-			logrus.Errorf("Failed to reconcile the SCC privileges in namespace '%s': %v", req.Name, err)
-			return ctrl.Result{}, err
+	if infrastructure.IsOpenShift() {
+		if done, err := r.reconcileSCCPrivileges(
+			ctx,
+			info.Username,
+			req.Name,
+			containercapabilities.NewBuildCapability(),
+			checluster.IsContainerBuildCapabilitiesEnabled(),
+		); !done {
+			if err != nil {
+				logrus.Errorf("Failed to reconcile the SCC privileges in namespace '%s': %v", req.Name, err)
+				return ctrl.Result{}, err
+			}
+			return ctrl.Result{RequeueAfter: time.Second}, nil
 		}
-		return ctrl.Result{RequeueAfter: time.Second}, nil
-	}
 
-	if done, err := r.reconcileSCCPrivileges(
-		ctx,
-		info.Username,
-		req.Name,
-		containercapabilities.NewRunCapability(),
-		checluster.IsContainerRunCapabilitiesEnabled(),
-	); !done {
-		if err != nil {
-			logrus.Errorf("Failed to reconcile the SCC privileges in namespace '%s': %v", req.Name, err)
-			return ctrl.Result{}, err
+		if done, err := r.reconcileSCCPrivileges(
+			ctx,
+			info.Username,
+			req.Name,
+			containercapabilities.NewRunCapability(),
+			checluster.IsContainerRunCapabilitiesEnabled(),
+		); !done {
+			if err != nil {
+				logrus.Errorf("Failed to reconcile the SCC privileges in namespace '%s': %v", req.Name, err)
+				return ctrl.Result{}, err
+			}
+			return ctrl.Result{RequeueAfter: time.Second}, nil
 		}
-		return ctrl.Result{RequeueAfter: time.Second}, nil
 	}
 
 	if done, err := r.reconcileAgentSandboxRbac(info.Username, req.Name, cheCtx); !done {

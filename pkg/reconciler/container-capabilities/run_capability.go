@@ -84,7 +84,7 @@ func (r *RunCapability) getDWOClusterRoleName() string {
 	return "dev-workspace-container-run"
 }
 
-func (r *RunCapability) GetConfiguredSCCName(cheCluster *chev2.CheCluster) string {
+func (r *RunCapability) GetSCCName(cheCluster *chev2.CheCluster) string {
 	if cheCluster.Spec.DevEnvironments.ContainerRunConfiguration != nil {
 		return cheCluster.Spec.DevEnvironments.ContainerRunConfiguration.OpenShiftSecurityContextConstraint
 	}
@@ -92,6 +92,6 @@ func (r *RunCapability) GetConfiguredSCCName(cheCluster *chev2.CheCluster) strin
 	return ""
 }
 
-func (r *RunCapability) GetSCCName(cheCluster *chev2.CheCluster) string {
-	return utils.ValueOrDef(r.GetConfiguredSCCName(cheCluster), DefaultContainerRunSccName)
+func (r *RunCapability) GetSCCNameOrDefault(cheCluster *chev2.CheCluster) string {
+	return utils.ValueOrDef(r.GetSCCName(cheCluster), DefaultContainerRunSccName)
 }

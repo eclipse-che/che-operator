@@ -40,8 +40,8 @@ type ContainerCapability interface {
 	GetUserClusterRoleBindingName() string
 	getDWOClusterRoleName() string
 	getDWOClusterRoleBindingName() string
-	GetConfiguredSCCName(cheCluster *chev2.CheCluster) string
 	GetSCCName(cheCluster *chev2.CheCluster) string
+	GetSCCNameOrDefault(cheCluster *chev2.CheCluster) string
 	applySCCSpec(scc *securityv1.SecurityContextConstraints)
 }
 
@@ -97,7 +97,7 @@ func (r *CapabilitiesReconciler) Finalize(cheCtx *chetypes.CheContext) error {
 func (r *CapabilitiesReconciler) syncCapability(cheCtx *chetypes.CheContext, cc ContainerCapability) error {
 	// this check is needed to ensure that configuration is applied
 	// after being updated by webhook. See `api/v2/checluster_webhook.go`
-	sccName := cc.GetConfiguredSCCName(cheCtx.CheCluster)
+	sccName := cc.GetSCCName(cheCtx.CheCluster)
 	if sccName == "" {
 		return nil
 	}
@@ -123,7 +123,7 @@ func (r *CapabilitiesReconciler) syncCapability(cheCtx *chetypes.CheContext, cc 
 
 func (r *CapabilitiesReconciler) syncSCC(cheCtx *chetypes.CheContext, cc ContainerCapability) error {
 	scc := &securityv1.SecurityContextConstraints{}
-	if exists, err := resources.Scc.Get(cheCtx, cc.GetSCCName(cheCtx.CheCluster), scc); exists {
+	if exists, err := resources.Scc.Get(cheCtx, cc.GetSCCNameOrDefault(cheCtx.CheCluster), scc); exists {
 		if chelabels.IsOperatorManaged(scc.Labels, defaults.GetCheFlavor()) {
 			// SCC exists and is managed by the operator (custom SCC won't be updated).
 			// Remove priority, see details https://issues.redhat.com/browse/CRW-389
@@ -141,7 +141,7 @@ func (r *CapabilitiesReconciler) syncSCC(cheCtx *chetypes.CheContext, cc Contain
 				APIVersion: securityv1.GroupVersion.String(),
 			},
 			ObjectMeta: metav1.ObjectMeta{
-				Name:   cc.GetSCCName(cheCtx.CheCluster),
+				Name:   cc.GetSCCNameOrDefault(cheCtx.CheCluster),
 				Labels: chelabels.GetStandardLabels(defaults.GetCheFlavor()),
 			},
 		}
@@ -149,7 +149,7 @@ func (r *CapabilitiesReconciler) syncSCC(cheCtx *chetypes.CheContext, cc Contain
 
 		// The SCC may exist but be invisible to the label-filtered cache (e.g. a custom SCC
 		// without the `app.kubernetes.io/part-of=che.eclipse.org` label); never overwrite it.
-		return client.IgnoreAlreadyExists(resources.Scc.Sync(cheCtx, scc))
+		return client.IgnoreAlreadyExists(resources.Scc.Create(cheCtx, scc))
 	} else {
 		return err
 	}
@@ -172,7 +172,7 @@ func (r *CapabilitiesReconciler) syncUserClusterRole(cheCtx *chetypes.CheContext
 				APIGroups:     []string{"security.openshift.io"},
 				Resources:     []string{"securitycontextconstraints"},
 				Verbs:         []string{"use"},
-				ResourceNames: []string{cc.GetSCCName(cheCtx.CheCluster)},
+				ResourceNames: []string{cc.GetSCCNameOrDefault(cheCtx.CheCluster)},
 			},
 		},
 	}
@@ -221,7 +221,7 @@ func (r *CapabilitiesReconciler) syncDWOClusterRole(cheCtx *chetypes.CheContext,
 				APIGroups:     []string{"security.openshift.io"},
 				Resources:     []string{"securitycontextconstraints"},
 				Verbs:         []string{"get", "update", "use"},
-				ResourceNames: []string{cc.GetSCCName(cheCtx.CheCluster)},
+				ResourceNames: []string{cc.GetSCCNameOrDefault(cheCtx.CheCluster)},
 			},
 		},
 	}
@@ -253,7 +253,7 @@ func (r *CapabilitiesReconciler) deleteCapability(cheCtx *chetypes.CheContext, c
 		return err
 	}
 
-	sccName := cc.GetSCCName(cheCtx.CheCluster)
+	sccName := cc.GetSCCNameOrDefault(cheCtx.CheCluster)
 	scc := &securityv1.SecurityContextConstraints{}
 
 	if exists, err := resources.Scc.Get(cheCtx, sccName, scc); err != nil {

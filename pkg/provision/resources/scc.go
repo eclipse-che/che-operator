@@ -44,6 +44,13 @@ func (h *sccHandler) Sync(cheCtx *chetypes.CheContext, scc *securityv1.SecurityC
 	)
 }
 
+func (h *sccHandler) Create(cheCtx *chetypes.CheContext, scc *securityv1.SecurityContextConstraints) error {
+	return syncher.Create(
+		cheCtx,
+		scc,
+	)
+}
+
 func (h *sccHandler) Get(cheCtx *chetypes.CheContext, name string, scc *securityv1.SecurityContextConstraints) (bool, error) {
 	return syncher.GetObject(
 		cheCtx,
