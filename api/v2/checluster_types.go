@@ -1187,14 +1187,16 @@ type AzureDevOpsService struct {
 
 // Container build configuration.
 type ContainerBuildConfiguration struct {
-	// OpenShift security context constraint to build containers.
+	// Specifies the OpenShift SecurityContextConstraint name used to build containers.
+	// The SecurityContextConstraint must have a `app.kubernetes.io/part-of=che.eclipse.org` label.
 	// +kubebuilder:validation:Required
 	// +kubebuilder:default:=container-build
 	OpenShiftSecurityContextConstraint string `json:"openShiftSecurityContextConstraint,omitempty"`
 }
 
 type ContainerRunConfiguration struct {
-	// Specifies the OpenShift SecurityContextConstraint used to run containers.
+	// Specifies the OpenShift SecurityContextConstraint name used to run containers.
+	// The SecurityContextConstraint must have a `app.kubernetes.io/part-of=che.eclipse.org` label.
 	// +kubebuilder:validation:Required
 	// +kubebuilder:default:=container-run
 	OpenShiftSecurityContextConstraint string `json:"openShiftSecurityContextConstraint,omitempty"`

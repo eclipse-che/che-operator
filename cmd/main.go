@@ -350,6 +350,7 @@ func getCacheFunc() (cache.NewCacheFunc, error) {
 		selectors[&routev1.Route{}] = cache.ByObject{Label: partOfEclipseChe}
 		selectors[&templatev1.Template{}] = cache.ByObject{Label: partOfEclipseChe}
 		selectors[&consolev1.ConsoleLink{}] = cache.ByObject{Label: partOfEclipseChe}
+		selectors[&securityv1.SecurityContextConstraints{}] = cache.ByObject{Label: partOfEclipseChe}
 		selectors[&configv1.Proxy{}] = cache.ByObject{
 			Field: fields.OneTermEqualSelector("metadata.name", resources.ProxyResourceName),
 		}
