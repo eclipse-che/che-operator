@@ -23,9 +23,9 @@ import (
 	. "github.com/onsi/gomega"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
-	"k8s.io/utils/ptr"
 )
 
 func internalPluginRegistryCheCluster() *chev2.CheCluster {
@@ -141,6 +141,50 @@ var _ = Describe("Plugin Registry Reconciler", func() {
 				Expect(configMap.Data).To(HaveKey(componentName + ".yml"))
 			})
 
+			It("should use embedded OpenVSX registry resource defaults", func() {
+				Expect(test.ReconcileTwice(cheCtx, reconciler.Reconcile)).To(Succeed())
+
+				deployment := &appsv1.Deployment{}
+				Expect(test.ExpectFound(types.NamespacedName{Name: componentName, Namespace: "eclipse-che"}, deployment)).To(Succeed())
+
+				container := deployment.Spec.Template.Spec.Containers[0]
+				Expect(container.Resources.Limits.Memory().String()).To(Equal("4Gi"))
+				Expect(container.Resources.Requests.Memory().String()).To(Equal("512Mi"))
+				Expect(container.Resources.Requests.Cpu().String()).To(Equal("100m"))
+				Expect(container.Resources.Limits).ToNot(HaveKey(corev1.ResourceCPU))
+			})
+
+			It("should apply custom resources from the CheCluster CR", func() {
+				cheCtx.CheCluster.Spec.Components.PluginRegistry.Deployment = &chev2.Deployment{
+					Containers: []chev2.Container{
+						{
+							Name: componentName,
+							Resources: &chev2.ResourceRequirements{
+								Requests: &chev2.ResourceList{
+									Memory: new(resource.MustParse("150Mi")),
+									Cpu:    new(resource.MustParse("150m")),
+								},
+								Limits: &chev2.ResourceList{
+									Memory: new(resource.MustParse("250Mi")),
+									Cpu:    new(resource.MustParse("250m")),
+								},
+							},
+						},
+					},
+				}
+
+				Expect(test.ReconcileTwice(cheCtx, reconciler.Reconcile)).To(Succeed())
+
+				deployment := &appsv1.Deployment{}
+				Expect(test.ExpectFound(types.NamespacedName{Name: componentName, Namespace: "eclipse-che"}, deployment)).To(Succeed())
+
+				container := deployment.Spec.Template.Spec.Containers[0]
+				Expect(container.Resources.Limits.Memory().String()).To(Equal("250Mi"))
+				Expect(container.Resources.Requests.Memory().String()).To(Equal("150Mi"))
+				Expect(container.Resources.Requests.Cpu().String()).To(Equal("150m"))
+				Expect(container.Resources.Limits.Cpu().String()).To(Equal("250m"))
+			})
+
 			It("should select the deployment pods from the service", func() {
 				Expect(test.ReconcileTwice(cheCtx, reconciler.Reconcile)).To(Succeed())
 
@@ -182,14 +226,14 @@ var _ = Describe("Plugin Registry Reconciler", func() {
 			It("should delete previously created objects", func() {
 				Expect(test.ReconcileTwice(cheCtx, reconciler.Reconcile)).To(Succeed())
 
-				cheCtx.CheCluster.Spec.Components.PluginRegistry.OpenVSXURL = ptr.To("")
+				cheCtx.CheCluster.Spec.Components.PluginRegistry.OpenVSXURL = new("")
 				Expect(test.ReconcileTwice(cheCtx, reconciler.Reconcile)).To(Succeed())
 
 				key := types.NamespacedName{Name: componentName, Namespace: "eclipse-che"}
 				Expect(test.ExpectFound(key, &corev1.Service{})).To(Succeed())
 				Expect(test.ExpectFound(key, &appsv1.Deployment{})).To(Succeed())
 
-				cheCtx.CheCluster.Spec.Components.PluginRegistry.OpenVSXURL = ptr.To("https://openvsx.org")
+				cheCtx.CheCluster.Spec.Components.PluginRegistry.OpenVSXURL = new("https://openvsx.org")
 				Expect(test.ReconcileTwice(cheCtx, reconciler.Reconcile)).To(Succeed())
 
 				Expect(test.ExpectNotFound(key, &corev1.Service{})).To(Succeed())
