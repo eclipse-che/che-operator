@@ -89,7 +89,7 @@ func (r *RunCapability) GetSCCName(cheCluster *chev2.CheCluster) string {
 }
 
 func (r *RunCapability) getConfiguredSCCName(cheCluster *chev2.CheCluster) string {
-	if cheCluster.Spec.DevEnvironments.ContainerRunConfiguration == nil {
+	if cheCluster.Spec.DevEnvironments.ContainerRunConfiguration != nil {
 		return cheCluster.Spec.DevEnvironments.ContainerRunConfiguration.OpenShiftSecurityContextConstraint
 	}
 	return ""
