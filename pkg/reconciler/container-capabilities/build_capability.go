@@ -15,6 +15,7 @@ package containercapabilities
 import (
 	chev2 "github.com/eclipse-che/che-operator/api/v2"
 	defaults "github.com/eclipse-che/che-operator/pkg/common/operator-defaults"
+	"github.com/eclipse-che/che-operator/pkg/common/utils"
 	securityv1 "github.com/openshift/api/security/v1"
 	corev1 "k8s.io/api/core/v1"
 )
@@ -71,8 +72,12 @@ func (r *BuildCapability) getDWOClusterRoleBindingName() string {
 }
 
 func (r *BuildCapability) GetSCCName(cheCluster *chev2.CheCluster) string {
+	return utils.ValueOrDef(r.getConfiguredSCCName(cheCluster), DefaultContainerBuildSccName)
+}
+
+func (r *BuildCapability) getConfiguredSCCName(cheCluster *chev2.CheCluster) string {
 	if cheCluster.Spec.DevEnvironments.ContainerBuildConfiguration != nil {
 		return cheCluster.Spec.DevEnvironments.ContainerBuildConfiguration.OpenShiftSecurityContextConstraint
 	}
-	return DefaultContainerBuildSccName
+	return ""
 }
