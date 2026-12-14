@@ -47,3 +47,16 @@ func (h *serviceHandler) Sync(cheCtx *chetypes.CheContext, service *corev1.Servi
 		h.allowForceRecreate,
 	)
 }
+
+func (h *serviceHandler) Get(cheCtx *chetypes.CheContext, name string, namespace string, service *corev1.Service) (bool, error) {
+	return syncher.GetObject(
+		cheCtx,
+		name,
+		namespace,
+		service,
+	)
+}
+
+func (h *serviceHandler) Delete(cheCtx *chetypes.CheContext, name string, namespace string) error {
+	return syncher.Delete(cheCtx, name, namespace, &corev1.Service{})
+}

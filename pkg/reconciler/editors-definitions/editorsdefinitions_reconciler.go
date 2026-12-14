@@ -40,7 +40,7 @@ const (
 )
 
 var (
-	logger = ctrl.Log.WithName("editorsdefinitions")
+	logger = ctrl.Log.WithName("editors-definitions")
 
 	editorsDefinitionsDir = "/tmp/editors-definitions"
 )

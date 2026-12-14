@@ -17,7 +17,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	containerbuild "github.com/eclipse-che/che-operator/pkg/deploy/container-capabilities"
+	containercapabilities "github.com/eclipse-che/che-operator/pkg/reconciler/container-capabilities"
 	"k8s.io/utils/ptr"
 
 	rbacv1 "k8s.io/api/rbac/v1"
@@ -339,19 +339,28 @@ func TestUpdateSccClusterRoleBinding(t *testing.T) {
 		},
 	}
 
-	allObjs := []client.Object{ns1, pr1, cheCluster}
+	// The usernamespace controller only creates the RoleBindings once the main controller
+	// has provisioned the ClusterRoles they reference.
+	buildClusterRole := &rbacv1.ClusterRole{
+		ObjectMeta: metav1.ObjectMeta{Name: containercapabilities.NewBuildCapability().GetUserRoleName()},
+	}
+	runClusterRole := &rbacv1.ClusterRole{
+		ObjectMeta: metav1.ObjectMeta{Name: containercapabilities.NewRunCapability().GetUserRoleName()},
+	}
+
+	allObjs := []client.Object{ns1, pr1, cheCluster, buildClusterRole, runClusterRole}
 	_, cl, usernamespaceReconciler := setup(allObjs...)
 
 	_, err := usernamespaceReconciler.Reconcile(context.TODO(), reconcile.Request{NamespacedName: types.NamespacedName{Name: ns1.GetName()}})
 	assert.Nil(t, err)
 
 	rb := &rbacv1.RoleBinding{}
-	err = cl.Get(context.TODO(), types.NamespacedName{Name: containerbuild.NewContainerBuild().GetUserRoleName(), Namespace: "ns1"}, rb)
+	err = cl.Get(context.TODO(), types.NamespacedName{Name: containercapabilities.NewBuildCapability().GetUserRoleName(), Namespace: "ns1"}, rb)
 	assert.Nil(t, err)
 	assert.Equal(t, "user_1", rb.Subjects[0].Name)
 
 	rb = &rbacv1.RoleBinding{}
-	err = cl.Get(context.TODO(), types.NamespacedName{Name: containerbuild.NewContainerRun().GetUserRoleName(), Namespace: "ns1"}, rb)
+	err = cl.Get(context.TODO(), types.NamespacedName{Name: containercapabilities.NewRunCapability().GetUserRoleName(), Namespace: "ns1"}, rb)
 	assert.Nil(t, err)
 	assert.Equal(t, "user_1", rb.Subjects[0].Name)
 }

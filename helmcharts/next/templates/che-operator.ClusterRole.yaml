@@ -383,6 +383,8 @@ rules:
   - delete
   - update
   - use
+  - list
+  - watch
 - apiGroups:
   - ""
   resources:

@@ -20649,8 +20649,9 @@ spec:
                     properties:
                       openShiftSecurityContextConstraint:
                         default: container-build
-                        description: OpenShift security context constraint to build
-                          containers.
+                        description: |-
+                          Specifies the OpenShift SecurityContextConstraint name used to build containers.
+                          The SecurityContextConstraint must have a `app.kubernetes.io/part-of=che.eclipse.org` label.
                         type: string
                     required:
                     - openShiftSecurityContextConstraint
@@ -20927,8 +20928,9 @@ spec:
                         type: object
                       openShiftSecurityContextConstraint:
                         default: container-run
-                        description: Specifies the OpenShift SecurityContextConstraint
-                          used to run containers.
+                        description: |-
+                          Specifies the OpenShift SecurityContextConstraint name used to run containers.
+                          The SecurityContextConstraint must have a `app.kubernetes.io/part-of=che.eclipse.org` label.
                         type: string
                       workspacesPodAnnotations:
                         additionalProperties:
@@ -31224,6 +31226,8 @@ rules:
   - delete
   - update
   - use
+  - list
+  - watch
 - apiGroups:
   - ""
   resources:
