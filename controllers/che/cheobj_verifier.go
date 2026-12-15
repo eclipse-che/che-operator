@@ -17,8 +17,8 @@ import (
 
 	"github.com/eclipse-che/che-operator/pkg/common/chelabels"
 	"github.com/eclipse-che/che-operator/pkg/common/constants"
+	"github.com/eclipse-che/che-operator/pkg/common/dwo"
 	defaults "github.com/eclipse-che/che-operator/pkg/common/operator-defaults"
-	"github.com/eclipse-che/che-operator/pkg/deploy/devworkspace"
 	"github.com/eclipse-che/che-operator/pkg/provision/resources"
 	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -176,7 +176,7 @@ func mapDevWorkspaceOperatorPodToCheCluster(
 	cl client.Client,
 	obj client.Object,
 ) (bool, ctrl.Request) {
-	if !devworkspace.IsDevWorkspaceOperatorPod(obj) {
+	if !dwo.IsOperatorPod(obj) {
 		return false, ctrl.Request{}
 	}
 

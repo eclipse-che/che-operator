@@ -15,7 +15,6 @@ package che
 import (
 	"context"
 	"errors"
-	"fmt"
 	"time"
 
 	"github.com/eclipse-che/che-operator/pkg/common/cheerrors"
@@ -30,6 +29,7 @@ import (
 	"github.com/eclipse-che/che-operator/pkg/reconciler/consolelink"
 	containercapabilities "github.com/eclipse-che/che-operator/pkg/reconciler/container-capabilities"
 	"github.com/eclipse-che/che-operator/pkg/reconciler/dashboard"
+	dwonamespace "github.com/eclipse-che/che-operator/pkg/reconciler/dwo-namespace"
 	editorsdefinitions "github.com/eclipse-che/che-operator/pkg/reconciler/editors-definitions"
 	"github.com/eclipse-che/che-operator/pkg/reconciler/labelbackfill"
 	"github.com/eclipse-che/che-operator/pkg/reconciler/networkpolicy"
@@ -93,6 +93,7 @@ func NewReconciler(namespace string) *CheClusterReconciler {
 	reconcilerManager.AddReconciler(labelbackfill.NewReconciler())
 	reconcilerManager.AddReconciler(specmigration.NewReconciler())
 	reconcilerManager.AddReconciler(proxyconfig.NewReconciler())
+	reconcilerManager.AddReconciler(dwonamespace.NewReconciler())
 
 	// we have to expose che endpoint independently of syncing other server
 	// resources since che host is used for dashboard deployment and che config map
@@ -323,15 +324,6 @@ func (r *CheClusterReconciler) Reconcile(ctx context.Context, req ctrl.Request) 
 	if err != nil {
 		r.Log.Error(err, "Error on resolving authentication")
 		return ctrl.Result{}, err
-	}
-
-	cheCtx.DWONamespace, err = devworkspace.GetDevWorkspaceOperatorNamespace(ctx, cheCtx.ClusterAPI.ClientWrapper)
-	if err != nil {
-		return ctrl.Result{}, fmt.Errorf("failed to get DevWorkspaceOperator namespace: %w", err)
-	}
-	if cheCtx.DWONamespace == "" {
-		r.Log.Info("DevWorkspaceOperator namespace not found, requeuing.")
-		return ctrl.Result{RequeueAfter: 10 * time.Second}, nil
 	}
 
 	result, done, recErr := r.reconcilerManager.ReconcileAll(cheCtx)

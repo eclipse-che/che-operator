@@ -24,12 +24,7 @@ import (
 )
 
 func (r *OpenVSXServerReconciler) exposeEndpoint(cheCtx *chetypes.CheContext) (string, bool, error) {
-	return expose.ExposeWithHostPath(
-		cheCtx,
-		constants.OpenVSXServerComponentName,
-		"",
-		"/"+constants.OpenVSXServerGatewayPath,
-		r.createGatewayConfig(cheCtx))
+	return expose.ExposeWithHostPath(cheCtx, constants.OpenVSXServerComponentName, "/"+constants.OpenVSXServerGatewayPath, r.createGatewayConfig(cheCtx))
 }
 
 func (r *OpenVSXServerReconciler) createGatewayConfig(cheCtx *chetypes.CheContext) *gateway.TraefikConfig {

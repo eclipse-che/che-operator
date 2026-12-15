@@ -148,7 +148,6 @@ const (
 	// Ingress
 	SelfSignedCertificateSecretName = "self-signed-certificate"
 	DefaultCheTLSSecretName         = "che-tls"
-	DefaultIngressClass             = "nginx"
 
 	// components name
 	DevfileRegistryName                = "devfile-registry"
@@ -168,10 +167,11 @@ const (
 	WorkspacesConfig = "workspaces-config"
 	PublicCertsDir   = "/public-certs"
 
-	// DevWorkspace
-	DevWorkspaceControllerName             = "devworkspace-controller"
-	DevWorkspaceOperatorName               = "devworkspace-operator"
-	DevWorkspaceServiceAccountName         = "devworkspace-controller-serviceaccount"
+	// DevWorkspaceOperator
+	DWOKubernetesName     = "devworkspace-controller"
+	DWOKubernetesPartOf   = "devworkspace-operator"
+	DWOServiceAccountName = "devworkspace-controller-serviceaccount"
+
 	DevWorkspaceProjectCloneImageEnvName   = "RELATED_IMAGE_project_clone"
 	DefaultDisableContainerRunCapabilities = true
 

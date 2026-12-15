@@ -10,16 +10,41 @@
 //   Red Hat, Inc. - initial API and implementation
 //
 
-package devworkspace
+package dwo
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/eclipse-che/che-operator/pkg/common/chetypes"
 	"github.com/eclipse-che/che-operator/pkg/common/constants"
 	corev1 "k8s.io/api/core/v1"
-	"sigs.k8s.io/controller-runtime/pkg/client"
 )
+
+func GetOperatorLabels() map[string]string {
+	return map[string]string{
+		constants.KubernetesNameLabelKey:   constants.DWOKubernetesName,
+		constants.KubernetesPartOfLabelKey: constants.DWOKubernetesPartOf,
+	}
+}
+
+func GetOperatorNamespace(ctx context.Context) (string, error) {
+	pods, err := GetPods(ctx, "")
+	if err != nil {
+		return "", err
+	}
+
+	namespace := ""
+
+	for _, pod := range pods {
+		if namespace != "" && namespace != pod.Namespace {
+			return "", fmt.Errorf("multiple DevWorkspace Operator pods were found across different namespaces")
+		}
+		namespace = pod.Namespace
+	}
+
+	return namespace, nil
+}
 
 // GetProjectCloneImage returns the image of the project clone init container that the
 // DevWorkspace Operator adds to workspace pods. Unless overridden in the CheCluster, the image
@@ -30,26 +55,16 @@ func GetProjectCloneImage(cheCtx *chetypes.CheContext) (string, error) {
 		return projectCloneContainer.Image, nil
 	}
 
-	if cheCtx.DWONamespace == "" {
-		return "", nil
-	}
-
-	items, err := cheCtx.ClusterAPI.ClientWrapper.List(
-		cheCtx.Context,
-		&corev1.PodList{},
-		&client.ListOptions{LabelSelector: devWorkspaceOperatorPodSelector, Namespace: cheCtx.DWONamespace},
-	)
+	pods, err := GetPods(cheCtx.Context, cheCtx.DWONamespace)
 	if err != nil {
-		return "", fmt.Errorf("failed to list DevWorkspace operator pods in %s: %w", cheCtx.DWONamespace, err)
+		return "", err
 	}
 
 	// During a rolling update old and new pods coexist, so the newest active pod is used.
 	var newestPod *corev1.Pod
 
-	for _, item := range items {
-		pod, ok := item.(*corev1.Pod)
-		if !ok || !IsDevWorkspaceOperatorPod(pod) || pod.DeletionTimestamp != nil ||
-			pod.Status.Phase == corev1.PodSucceeded || pod.Status.Phase == corev1.PodFailed {
+	for _, pod := range pods {
+		if pod.DeletionTimestamp != nil || pod.Status.Phase == corev1.PodSucceeded || pod.Status.Phase == corev1.PodFailed {
 			continue
 		}
 

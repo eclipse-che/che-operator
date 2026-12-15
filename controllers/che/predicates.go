@@ -13,8 +13,8 @@
 package che
 
 import (
+	"github.com/eclipse-che/che-operator/pkg/common/dwo"
 	"github.com/eclipse-che/che-operator/pkg/common/utils"
-	"github.com/eclipse-che/che-operator/pkg/deploy/devworkspace"
 	corev1 "k8s.io/api/core/v1"
 	"sigs.k8s.io/controller-runtime/pkg/event"
 	"sigs.k8s.io/controller-runtime/pkg/predicate"
@@ -23,9 +23,9 @@ import (
 // devWorkspaceOperatorPodPredicates lets through only the DevWorkspace Operator controller pod events
 // that can change which pod the project clone image is read from.
 var devWorkspaceOperatorPodPredicates = predicate.Funcs{
-	CreateFunc:  func(e event.CreateEvent) bool { return devworkspace.IsDevWorkspaceOperatorPod(e.Object) },
-	DeleteFunc:  func(e event.DeleteEvent) bool { return devworkspace.IsDevWorkspaceOperatorPod(e.Object) },
-	GenericFunc: func(e event.GenericEvent) bool { return devworkspace.IsDevWorkspaceOperatorPod(e.Object) },
+	CreateFunc:  func(e event.CreateEvent) bool { return dwo.IsOperatorPod(e.Object) },
+	DeleteFunc:  func(e event.DeleteEvent) bool { return dwo.IsOperatorPod(e.Object) },
+	GenericFunc: func(e event.GenericEvent) bool { return dwo.IsOperatorPod(e.Object) },
 	UpdateFunc: func(e event.UpdateEvent) bool {
 		oldPod, ok := e.ObjectOld.(*corev1.Pod)
 		if !ok {
@@ -33,7 +33,7 @@ var devWorkspaceOperatorPodPredicates = predicate.Funcs{
 		}
 
 		newPod, ok := e.ObjectNew.(*corev1.Pod)
-		if !ok || !devworkspace.IsDevWorkspaceOperatorPod(newPod) {
+		if !ok || !dwo.IsOperatorPod(newPod) {
 			return false
 		}
 
@@ -52,6 +52,6 @@ var operatorManagedClusterObjPredicates = predicate.NewPredicateFuncs(IsOperator
 func inNamespaceOrDevWorkspaceOperatorPodEventFilter(namespace string) predicate.Predicate {
 	return predicate.Or(
 		utils.InNamespaceEventFilter(namespace),
-		predicate.NewPredicateFuncs(devworkspace.IsDevWorkspaceOperatorPod),
+		predicate.NewPredicateFuncs(dwo.IsOperatorPod),
 	)
 }

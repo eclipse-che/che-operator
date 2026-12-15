@@ -33,24 +33,10 @@ var (
 	logger = ctrl.Log.WithName("expose")
 )
 
-// Expose exposes the specified component according to the configured exposure strategy rules
-func Expose(
-	cheCtx *chetypes.CheContext,
-	componentName string,
-	gatewayConfig *gateway.TraefikConfig) (endpointUrl string, done bool, err error) {
-	//the host and path are empty and will be evaluated for the specified component + path
-	return ExposeWithHostPath(cheCtx, componentName, "", "", gatewayConfig)
-}
-
 // Expose exposes the specified component on the specified host and domain.
 // Empty host or path will be evaluated according to the configured strategy rules.
 // Note: path may be prefixed according to the configured strategy rules.
-func ExposeWithHostPath(
-	cheCtx *chetypes.CheContext,
-	component string,
-	host string,
-	path string,
-	gatewayConfig *gateway.TraefikConfig) (endpointUrl string, done bool, err error) {
+func ExposeWithHostPath(cheCtx *chetypes.CheContext, component string, path string, gatewayConfig *gateway.TraefikConfig) (endpointUrl string, done bool, err error) {
 
 	if path != "" && !strings.HasPrefix(path, "/") {
 		path = "/" + path

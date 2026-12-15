@@ -202,12 +202,12 @@ func newDevWorkspaceControllerPod() *corev1.Pod {
 			Name:      "devworkspace-controller",
 			Namespace: "devworkspace-controller",
 			Labels: map[string]string{
-				constants.KubernetesNameLabelKey:   constants.DevWorkspaceControllerName,
-				constants.KubernetesPartOfLabelKey: constants.DevWorkspaceOperatorName,
+				constants.KubernetesNameLabelKey:   constants.DWOKubernetesName,
+				constants.KubernetesPartOfLabelKey: constants.DWOKubernetesPartOf,
 			},
 		},
 		Spec: corev1.PodSpec{
-			ServiceAccountName: constants.DevWorkspaceServiceAccountName,
+			ServiceAccountName: constants.DWOServiceAccountName,
 		},
 	}
 }

@@ -25,8 +25,8 @@ import (
 	"time"
 
 	"github.com/eclipse-che/che-operator/pkg/common/chetypes"
+	"github.com/eclipse-che/che-operator/pkg/common/dwo"
 	"github.com/eclipse-che/che-operator/pkg/common/utils"
-	"github.com/eclipse-che/che-operator/pkg/deploy/devworkspace"
 	"github.com/eclipse-che/che-operator/pkg/deploy/gateway"
 	"sigs.k8s.io/yaml"
 
@@ -226,7 +226,7 @@ func (p *ExternalImagesProvider) fetchWorkspaceInfrastructureImages(cheCtx *chet
 
 	images := []string{gatewayImage}
 
-	projectCloneImage, err := devworkspace.GetProjectCloneImage(cheCtx)
+	projectCloneImage, err := dwo.GetProjectCloneImage(cheCtx)
 	if err != nil {
 		return []string{}, fmt.Errorf("failed to get project clone image: %w", err)
 	}
