@@ -75,6 +75,10 @@ var migrationTasks = []migrationTask{
 		field:         "spec.devEnvironments.containerRunConfiguration.containerSecurityContext.capabilities.add",
 		migrationFunc: addChownCapability,
 	},
+	{
+		field:         "spec.components.openVSXRegistry.enable",
+		migrationFunc: clearOpenVSXRegistryEnable,
+	},
 }
 
 func NewReconciler() *SpecMigrationReconciler {

@@ -38,3 +38,16 @@ func addChownCapability(cheCtx *chetypes.CheContext) error {
 	)
 	return nil
 }
+
+// clearOpenVSXRegistryEnable drops a stored `false` from spec.components.openVSXRegistry.enable
+// so that the CheCluster follows the operator default
+// (`CHE_DEFAULT_SPEC_COMPONENTS_OPENVSX_REGISTRY_ENABLED`) instead of a value nobody chose.
+func clearOpenVSXRegistryEnable(cheCtx *chetypes.CheContext) error {
+	enable := cheCtx.CheCluster.Spec.Components.OpenVSXRegistry.Enable
+	if enable == nil || *enable {
+		return nil
+	}
+
+	cheCtx.CheCluster.Spec.Components.OpenVSXRegistry.Enable = nil
+	return nil
+}
