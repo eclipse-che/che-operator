@@ -23,41 +23,6 @@ const (
 	DefaultOAuthProxyCookieExpireSeconds         = int32(86400)
 	DefaultOAuthProxyResolveImageFromImageStream = true
 
-	// OpenVSXRegistry Common
-	OpenVSXCredentialsSecret = "openvsx-credentials"
-
-	// OpenVSXRegistry Server
-	// OpenVSXServerOriginalApplicationConfig stores the operator-generated application.yml in a ConfigMap annotation.
-	OpenVSXServerOriginalApplicationConfig = "che.eclipse.org/last-applied-configuration"
-	OpenVSXServerComponentName             = "openvsx-server"
-	OpenVSXServerGatewayPath               = "openvsx"
-	OpenVSXServerMemoryLimit               = "4Gi"
-	OpenVSXServerMemoryRequest             = "1Gi"
-	OpenVSXServerCpuLimit                  = "1"
-	OpenVSXServerCpuRequest                = "100m"
-	OpenVSXServerClaimSize                 = "3Gi"
-	OpenVSXServerServicePort               = int32(8080)
-
-	// OpenVSXRegistry Server extensions
-	OpenVSXServerExtensionPublishJobName    = "openvsx-server-publisher"
-	OpenVSXServerExtensionsConfigMapName    = "openvsx-server-extensions"
-	OpenVSXServerExtensionUpdateCronJobName = "openvsx-server-extensions-update"
-	DefaultExtensionAutoUpdateSchedule      = "0 0 * * 0"
-	OpenVSXExtensionJobMemoryLimit          = "1Gi"
-	OpenVSXExtensionJobMemoryRequest        = "256Mi"
-	OpenVSXExtensionJobCpuLimit             = "500m"
-	OpenVSXExtensionJobCpuRequest           = "100m"
-
-	// OpenVSXRegistry Database
-	OpenVSXDatabaseComponentName    = "openvsx-database"
-	OpenVSXDatabaseProvisionJobName = "openvsx-database-provision"
-	OpenVSXDatabaseMemoryLimit      = "1024Mi"
-	OpenVSXDatabaseMemoryRequest    = "256Mi"
-	OpenVSXDatabaseCpuLimit         = "1"
-	OpenVSXDatabaseCpuRequest       = "100m"
-	OpenVSXDatabaseClaimSize        = "1Gi"
-	OpenVSXDatabaseServicePort      = int32(5432)
-
 	// Server
 	DefaultServerMemoryLimit        = "1024Mi"
 	DefaultServerMemoryRequest      = "512Mi"
@@ -134,6 +99,7 @@ const (
 	OpenShiftIOOwningComponent                      = "openshift.io/owning-component"
 	ConfigOpenShiftIOInjectTrustedCaBundle          = "config.openshift.io/inject-trusted-cabundle"
 	CheEclipseOrgUsername                           = "che.eclipse.org/username"
+	CheLastAppliedConfiguration                     = "che.eclipse.org/last-applied-configuration"
 
 	// DevEnvironments
 	PerUserPVCStorageStrategy           = "per-user"

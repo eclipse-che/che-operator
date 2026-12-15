@@ -10,28 +10,25 @@
 //   Red Hat, Inc. - initial API and implementation
 //
 
-package openvsx_server
+package openvsxserver
 
 import (
 	"time"
 
+	"github.com/eclipse-che/che-operator/pkg/common/cheerrors"
+	"github.com/eclipse-che/che-operator/pkg/common/chelabels"
 	"github.com/eclipse-che/che-operator/pkg/common/chetypes"
 	"github.com/eclipse-che/che-operator/pkg/common/constants"
 	defaults "github.com/eclipse-che/che-operator/pkg/common/operator-defaults"
 	"github.com/eclipse-che/che-operator/pkg/common/utils"
-	"github.com/eclipse-che/che-operator/pkg/deploy"
-	"github.com/eclipse-che/che-operator/pkg/deploy/openvsx"
 	"github.com/eclipse-che/che-operator/pkg/provision/resources"
+	openvsxcommon "github.com/eclipse-che/che-operator/pkg/reconciler/openvsx/openvsx-common"
+	openvsxdatabase "github.com/eclipse-che/che-operator/pkg/reconciler/openvsx/openvsx-database"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/utils/ptr"
-	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 )
-
-// databaseProvisionRequeueDelay is how often the provision Job is polled: it is not
-// watched by the controller, so nothing re-triggers a reconcile when it completes.
-const databaseProvisionRequeueDelay = 5 * time.Second
 
 // databaseProvisionScript seeds the OpenVSX publisher and admin users together with the
 // personal access tokens the publisher Job and the admin API authenticate with.
@@ -66,65 +63,53 @@ INSERT INTO personal_access_token
   ON CONFLICT (id) DO NOTHING;
 EOSQL`
 
-// syncDatabaseProvisioned reports whether the Job seeding the OpenVSX users and their
+// syncDatabaseProvisioner reports whether the Job seeding the OpenVSX users and their
 // personal access tokens has completed successfully, creating it when it is missing.
 //
 // It must only be called once openvsx-server is ready. openvsx-server applies the Flyway
 // migrations on startup and they rewrite the schema in place: one migration adds NOT NULL
 // columns to personal_access_token and a later one supplies their defaults, so an INSERT
 // issued while the migrations run fails with a not-null violation.
-func (r *OpenVSXServerReconciler) syncDatabaseProvisioned(cheCtx *chetypes.CheContext) (reconcile.Result, bool, error) {
+func (r *OpenVSXServerReconciler) syncDatabaseProvisioner(cheCtx *chetypes.CheContext) error {
 	job := &batchv1.Job{}
-	exists, err := resources.Job.Get(
-		cheCtx,
-		constants.OpenVSXDatabaseProvisionJobName,
-		cheCtx.CheCluster.Namespace,
-		job,
-	)
+	exists, err := resources.Job.Get(cheCtx, databaseProvisionerComponentName, cheCtx.CheCluster.Namespace, job)
 	if err != nil {
-		return reconcile.Result{}, false, err
+		return err
 	}
 
 	if exists {
 		if !resources.Job.IsFinished(job) {
-			return reconcile.Result{RequeueAfter: databaseProvisionRequeueDelay}, false, nil
+			return cheerrors.NewNotReadyError(job, 5*time.Second)
 		}
 
 		if resources.Job.IsSucceeded(job) {
-			return reconcile.Result{}, true, nil
+			return nil
 		}
 
-		// Every statement is ON CONFLICT DO NOTHING, so the Job is safe to repeat.
-		// Delete the failed one to have it recreated and retried on the next reconcile.
-		logger.Info(
-			"OpenVSX database provision Job failed, recreating it",
-			"Name", constants.OpenVSXDatabaseProvisionJobName,
-			"Reason", resources.Job.GetFailureReason(job),
-		)
-
-		err = resources.Job.Delete(cheCtx, constants.OpenVSXDatabaseProvisionJobName, cheCtx.CheCluster.Namespace)
+		err = resources.Job.Delete(cheCtx, databaseProvisionerComponentName, cheCtx.CheCluster.Namespace)
 		if err != nil {
-			return reconcile.Result{}, false, err
+			return err
 		}
 
-		return reconcile.Result{RequeueAfter: databaseProvisionRequeueDelay}, false, nil
+		return cheerrors.NewNotReadyError(job, 10*time.Second)
 	}
 
-	if err := resources.Job.Sync(cheCtx, getDatabaseProvisionJobSpec(cheCtx)); err != nil {
-		return reconcile.Result{}, false, err
+	job = r.buildDatabaseProvisionJob(cheCtx)
+	if err := resources.Job.Sync(cheCtx, job); err != nil {
+		return err
 	}
 
 	// The Job has just been created, poll its status until it completes.
-	return reconcile.Result{RequeueAfter: databaseProvisionRequeueDelay}, false, nil
+	return cheerrors.NewNotReadyError(job, 10*time.Second)
 }
 
-func getDatabaseProvisionJobSpec(cheCtx *chetypes.CheContext) *batchv1.Job {
+func (r *OpenVSXServerReconciler) buildDatabaseProvisionJob(cheCtx *chetypes.CheContext) *batchv1.Job {
 	image := defaults.GetOpenVSXDatabaseImage(cheCtx.CheCluster)
 	imagePullPolicy := utils.GetPullPolicyFromDockerImage(image)
 
-	labels := deploy.GetLabels(constants.OpenVSXDatabaseProvisionJobName)
+	labels := chelabels.GetStandardLabels(databaseProvisionerComponentName)
 
-	secretName := openvsx.GetCredentialsSecretName(cheCtx)
+	secretName := openvsxcommon.GetCredentialsSecretName(cheCtx)
 
 	job := &batchv1.Job{
 		TypeMeta: metav1.TypeMeta{
@@ -132,7 +117,7 @@ func getDatabaseProvisionJobSpec(cheCtx *chetypes.CheContext) *batchv1.Job {
 			APIVersion: batchv1.SchemeGroupVersion.String(),
 		},
 		ObjectMeta: metav1.ObjectMeta{
-			Name:      constants.OpenVSXDatabaseProvisionJobName,
+			Name:      databaseProvisionerComponentName,
 			Namespace: cheCtx.CheCluster.Namespace,
 			Labels:    labels,
 		},
@@ -144,17 +129,27 @@ func getDatabaseProvisionJobSpec(cheCtx *chetypes.CheContext) *batchv1.Job {
 				Spec: corev1.PodSpec{
 					InitContainers: []corev1.Container{
 						{
-							Name:            constants.OpenVSXDatabaseProvisionJobName + "-init",
+							Name:            databaseProvisionerComponentName + "-init",
 							Image:           image,
 							ImagePullPolicy: corev1.PullPolicy(imagePullPolicy),
 							Env: []corev1.EnvVar{
 								{
 									Name:  "PGHOST",
-									Value: constants.OpenVSXDatabaseComponentName,
+									Value: openvsxdatabase.ComponentName,
 								},
 								utils.EnvVarFromSecret("PGDATABASE", secretName, "database-name"),
 								utils.EnvVarFromSecret("PGUSER", secretName, "database-user"),
 								utils.EnvVarFromSecret("PGPASSWORD", secretName, "database-password"),
+							},
+							Resources: corev1.ResourceRequirements{
+								Requests: corev1.ResourceList{
+									corev1.ResourceMemory: resource.MustParse(jobMemoryRequest),
+									corev1.ResourceCPU:    resource.MustParse(jobCpuRequest),
+								},
+								Limits: corev1.ResourceList{
+									corev1.ResourceMemory: resource.MustParse(jobMemoryLimit),
+									corev1.ResourceCPU:    resource.MustParse(jobCpuLimit),
+								},
 							},
 							// The schema is created by openvsx-server, which the caller has already
 							// waited for. This only guards against acting on a stale readiness status.
@@ -165,13 +160,13 @@ func getDatabaseProvisionJobSpec(cheCtx *chetypes.CheContext) *batchv1.Job {
 					},
 					Containers: []corev1.Container{
 						{
-							Name:            constants.OpenVSXDatabaseProvisionJobName,
+							Name:            databaseProvisionerComponentName,
 							Image:           image,
 							ImagePullPolicy: corev1.PullPolicy(imagePullPolicy),
 							Env: []corev1.EnvVar{
 								{
 									Name:  "PGHOST",
-									Value: constants.OpenVSXDatabaseComponentName,
+									Value: openvsxdatabase.ComponentName,
 								},
 								utils.EnvVarFromSecret("PGDATABASE", secretName, "database-name"),
 								utils.EnvVarFromSecret("PGUSER", secretName, "database-user"),
@@ -181,20 +176,30 @@ func getDatabaseProvisionJobSpec(cheCtx *chetypes.CheContext) *batchv1.Job {
 								utils.EnvVarFromSecret("OPENVSX_ADMIN_NAME", secretName, "openvsx-admin-name"),
 								utils.EnvVarFromSecret("OPENVSX_ADMIN_PAT", secretName, "openvsx-admin-token"),
 							},
+							Resources: corev1.ResourceRequirements{
+								Requests: corev1.ResourceList{
+									corev1.ResourceMemory: resource.MustParse(jobMemoryRequest),
+									corev1.ResourceCPU:    resource.MustParse(jobCpuRequest),
+								},
+								Limits: corev1.ResourceList{
+									corev1.ResourceMemory: resource.MustParse(jobMemoryLimit),
+									corev1.ResourceCPU:    resource.MustParse(jobCpuLimit),
+								},
+							},
 							Command: []string{"sh", "-c", databaseProvisionScript},
 						},
 					},
 					RestartPolicy:                 corev1.RestartPolicyNever,
-					TerminationGracePeriodSeconds: ptr.To(int64(30)),
+					TerminationGracePeriodSeconds: new(int64(30)),
 				},
 			},
-			Parallelism:  ptr.To(int32(1)),
-			BackoffLimit: ptr.To(int32(3)),
-			Completions:  ptr.To(int32(1)),
+			Parallelism:  new(int32(1)),
+			BackoffLimit: new(int32(3)),
+			Completions:  new(int32(1)),
 			// Keep a finished Job around long enough for the operator to observe its outcome
 			// and for its logs to be readable when provisioning failed.
-			TTLSecondsAfterFinished: ptr.To(int32(300)),
-			ActiveDeadlineSeconds:   ptr.To(int64(300)),
+			TTLSecondsAfterFinished: new(int32(300)),
+			ActiveDeadlineSeconds:   new(int64(300)),
 		},
 	}
 

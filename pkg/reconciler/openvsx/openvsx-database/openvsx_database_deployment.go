@@ -10,19 +10,16 @@
 //   Red Hat, Inc. - initial API and implementation
 //
 
-package openvsx_database
+package openvsxdatabase
 
 import (
-	"fmt"
-
 	chev2 "github.com/eclipse-che/che-operator/api/v2"
+	"github.com/eclipse-che/che-operator/pkg/common/chelabels"
 	"github.com/eclipse-che/che-operator/pkg/common/chetypes"
-	"github.com/eclipse-che/che-operator/pkg/common/constants"
 	defaults "github.com/eclipse-che/che-operator/pkg/common/operator-defaults"
 	"github.com/eclipse-che/che-operator/pkg/common/utils"
-	"github.com/eclipse-che/che-operator/pkg/deploy"
-	"github.com/eclipse-che/che-operator/pkg/deploy/openvsx"
 	"github.com/eclipse-che/che-operator/pkg/provision/resources"
+	openvsxcommon "github.com/eclipse-che/che-operator/pkg/reconciler/openvsx/openvsx-common"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
@@ -31,25 +28,21 @@ import (
 	"k8s.io/utils/ptr"
 )
 
-func (p *OpenVSXDatabaseReconciler) syncDeployment(cheCtx *chetypes.CheContext) (bool, error) {
-	spec, err := getDeploymentSpec(cheCtx)
+func (r *OpenVSXDatabaseReconciler) syncDeployment(cheCtx *chetypes.CheContext) error {
+	deployment, err := r.buildDeployment(cheCtx)
 	if err != nil {
-		return false, fmt.Errorf("failed to get deployment spec: %w", err)
+		return err
 	}
 
-	if err := resources.Deployment.Sync(cheCtx, spec); err != nil {
-		return false, err
-	}
-
-	return true, nil
+	return resources.Deployment.Sync(cheCtx, deployment)
 }
 
-func getDeploymentSpec(cheCtx *chetypes.CheContext) (*appsv1.Deployment, error) {
+func (r *OpenVSXDatabaseReconciler) buildDeployment(cheCtx *chetypes.CheContext) (*appsv1.Deployment, error) {
 	image := defaults.GetOpenVSXDatabaseImage(cheCtx.CheCluster)
 	imagePullPolicy := utils.GetPullPolicyFromDockerImage(image)
 
-	labels := deploy.GetLabels(constants.OpenVSXDatabaseComponentName)
-	credentialsSecretName := openvsx.GetCredentialsSecretName(cheCtx)
+	labels := chelabels.GetStandardLabels(ComponentName)
+	credentialsSecretName := openvsxcommon.GetCredentialsSecretName(cheCtx)
 
 	deployment := &appsv1.Deployment{
 		TypeMeta: metav1.TypeMeta{
@@ -57,7 +50,7 @@ func getDeploymentSpec(cheCtx *chetypes.CheContext) (*appsv1.Deployment, error) 
 			APIVersion: "apps/v1",
 		},
 		ObjectMeta: metav1.ObjectMeta{
-			Name:      constants.OpenVSXDatabaseComponentName,
+			Name:      ComponentName,
 			Namespace: cheCtx.CheCluster.Namespace,
 			Labels:    labels,
 		},
@@ -75,28 +68,28 @@ func getDeploymentSpec(cheCtx *chetypes.CheContext) (*appsv1.Deployment, error) 
 				Spec: corev1.PodSpec{
 					Containers: []corev1.Container{
 						{
-							Name:            constants.OpenVSXDatabaseComponentName,
+							Name:            ComponentName,
 							Image:           image,
 							ImagePullPolicy: corev1.PullPolicy(imagePullPolicy),
 							Ports: []corev1.ContainerPort{
 								{
-									ContainerPort: constants.OpenVSXDatabaseServicePort,
+									ContainerPort: ServicePort,
 									Protocol:      corev1.ProtocolTCP,
 								},
 							},
 							Resources: corev1.ResourceRequirements{
 								Requests: corev1.ResourceList{
-									corev1.ResourceMemory: resource.MustParse(constants.OpenVSXDatabaseMemoryRequest),
-									corev1.ResourceCPU:    resource.MustParse(constants.OpenVSXDatabaseCpuRequest),
+									corev1.ResourceMemory: resource.MustParse(memoryRequest),
+									corev1.ResourceCPU:    resource.MustParse(cpuRequest),
 								},
 								Limits: corev1.ResourceList{
-									corev1.ResourceMemory: resource.MustParse(constants.OpenVSXDatabaseMemoryLimit),
-									corev1.ResourceCPU:    resource.MustParse(constants.OpenVSXDatabaseCpuLimit),
+									corev1.ResourceMemory: resource.MustParse(memoryLimit),
+									corev1.ResourceCPU:    resource.MustParse(cpuLimit),
 								},
 							},
 							VolumeMounts: []corev1.VolumeMount{
 								{
-									Name:      constants.OpenVSXDatabaseComponentName,
+									Name:      ComponentName,
 									MountPath: "/var/lib/pgsql/data",
 								},
 							},
@@ -120,7 +113,7 @@ func getDeploymentSpec(cheCtx *chetypes.CheContext) (*appsv1.Deployment, error) 
 							LivenessProbe: &corev1.Probe{
 								ProbeHandler: corev1.ProbeHandler{
 									TCPSocket: &corev1.TCPSocketAction{
-										Port: intstr.FromInt32(constants.OpenVSXDatabaseServicePort),
+										Port: intstr.FromInt32(ServicePort),
 									},
 								},
 								InitialDelaySeconds: 30,
@@ -138,28 +131,31 @@ func getDeploymentSpec(cheCtx *chetypes.CheContext) (*appsv1.Deployment, error) 
 					},
 					Volumes: []corev1.Volume{
 						{
-							Name: constants.OpenVSXDatabaseComponentName,
+							Name: ComponentName,
 							VolumeSource: corev1.VolumeSource{
 								PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{
-									ClaimName: constants.OpenVSXDatabaseComponentName,
+									ClaimName: ComponentName,
 								},
 							},
 						},
 					},
 					RestartPolicy:                 corev1.RestartPolicyAlways,
-					TerminationGracePeriodSeconds: ptr.To(int64(30)),
+					TerminationGracePeriodSeconds: new(int64(30)),
 				},
 			},
 		},
 	}
 
-	var overrides *chev2.Deployment
-	if database := cheCtx.CheCluster.Spec.Components.OpenVSXRegistry.Database; database != nil {
-		overrides = database.Deployment
-	}
+	database := ptr.Deref(cheCtx.CheCluster.Spec.Components.OpenVSXRegistry.Database, chev2.OpenVSXDatabase{})
 
 	// `26` is a default user and group id in the container file
-	if err := resources.Deployment.Customize(cheCtx, deployment, overrides, int64(26), int64(26)); err != nil {
+	if err := resources.Deployment.Customize(
+		cheCtx,
+		deployment,
+		database.Deployment,
+		int64(26),
+		int64(26),
+	); err != nil {
 		return nil, err
 	}
 

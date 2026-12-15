@@ -10,21 +10,21 @@
 //   Red Hat, Inc. - initial API and implementation
 //
 
-package openvsx_server
+package openvsxserver
 
 import (
 	_ "embed"
-	"fmt"
 	"strconv"
 
 	chev2 "github.com/eclipse-che/che-operator/api/v2"
+	"github.com/eclipse-che/che-operator/pkg/common/chelabels"
 	"github.com/eclipse-che/che-operator/pkg/common/chetypes"
 	"github.com/eclipse-che/che-operator/pkg/common/constants"
 	defaults "github.com/eclipse-che/che-operator/pkg/common/operator-defaults"
 	"github.com/eclipse-che/che-operator/pkg/common/utils"
-	"github.com/eclipse-che/che-operator/pkg/deploy"
-	"github.com/eclipse-che/che-operator/pkg/deploy/openvsx"
 	"github.com/eclipse-che/che-operator/pkg/provision/resources"
+	openvsxcommon "github.com/eclipse-che/che-operator/pkg/reconciler/openvsx/openvsx-common"
+	openvsxdatabase "github.com/eclipse-che/che-operator/pkg/reconciler/openvsx/openvsx-database"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
@@ -33,20 +33,16 @@ import (
 	"k8s.io/utils/ptr"
 )
 
-func (r *OpenVSXServerReconciler) syncDeployment(cheCtx *chetypes.CheContext) (bool, error) {
-	spec, err := r.getDeploymentSpec(cheCtx)
+func (r *OpenVSXServerReconciler) syncDeployment(cheCtx *chetypes.CheContext) error {
+	spec, err := r.buildDeployment(cheCtx)
 	if err != nil {
-		return false, fmt.Errorf("failed to get deployment spec: %w", err)
+		return err
 	}
 
-	if err := resources.Deployment.Sync(cheCtx, spec); err != nil {
-		return false, err
-	}
-
-	return true, nil
+	return resources.Deployment.Sync(cheCtx, spec)
 }
 
-func (r *OpenVSXServerReconciler) getDeploymentSpec(cheCtx *chetypes.CheContext) (*appsv1.Deployment, error) {
+func (r *OpenVSXServerReconciler) buildDeployment(cheCtx *chetypes.CheContext) (*appsv1.Deployment, error) {
 	configRevision, err := r.getConfigRevision(cheCtx)
 	if err != nil {
 		return nil, err
@@ -55,11 +51,13 @@ func (r *OpenVSXServerReconciler) getDeploymentSpec(cheCtx *chetypes.CheContext)
 	image := defaults.GetOpenVSXImage(cheCtx.CheCluster)
 	imagePullPolicy := utils.GetPullPolicyFromDockerImage(image)
 
-	labels := deploy.GetLabels(constants.OpenVSXServerComponentName)
-	credentialsSecretName := openvsx.GetCredentialsSecretName(cheCtx)
+	labels := chelabels.GetStandardLabels(serverComponentName)
+	credentialsSecretName := openvsxcommon.GetCredentialsSecretName(cheCtx)
 
 	dbImage := defaults.GetOpenVSXDatabaseImage(cheCtx.CheCluster)
 	dbImagePullPolicy := utils.GetPullPolicyFromDockerImage(dbImage)
+
+	healthPath := "/" + pathPrefix + "/actuator/health"
 
 	deployment := &appsv1.Deployment{
 		TypeMeta: metav1.TypeMeta{
@@ -67,7 +65,7 @@ func (r *OpenVSXServerReconciler) getDeploymentSpec(cheCtx *chetypes.CheContext)
 			APIVersion: "apps/v1",
 		},
 		ObjectMeta: metav1.ObjectMeta{
-			Name:      constants.OpenVSXServerComponentName,
+			Name:      serverComponentName,
 			Namespace: cheCtx.CheCluster.Namespace,
 			Labels:    labels,
 		},
@@ -91,7 +89,7 @@ func (r *OpenVSXServerReconciler) getDeploymentSpec(cheCtx *chetypes.CheContext)
 							Env: []corev1.EnvVar{
 								{
 									Name:  "PGHOST",
-									Value: constants.OpenVSXDatabaseComponentName,
+									Value: openvsxdatabase.ComponentName,
 								},
 								utils.EnvVarFromSecret("PGUSER", credentialsSecretName, "database-user"),
 								utils.EnvVarFromSecret("PGDATABASE", credentialsSecretName, "database-name"),
@@ -113,41 +111,41 @@ func (r *OpenVSXServerReconciler) getDeploymentSpec(cheCtx *chetypes.CheContext)
 					},
 					Containers: []corev1.Container{
 						{
-							Name:            constants.OpenVSXServerComponentName,
+							Name:            serverComponentName,
 							Image:           image,
 							ImagePullPolicy: corev1.PullPolicy(imagePullPolicy),
 							Ports: []corev1.ContainerPort{
 								{
-									ContainerPort: constants.OpenVSXServerServicePort,
+									ContainerPort: servicePort,
 									Protocol:      corev1.ProtocolTCP,
 								},
 							},
 							Resources: corev1.ResourceRequirements{
 								Requests: corev1.ResourceList{
-									corev1.ResourceMemory: resource.MustParse(constants.OpenVSXServerMemoryRequest),
-									corev1.ResourceCPU:    resource.MustParse(constants.OpenVSXServerCpuRequest),
+									corev1.ResourceMemory: resource.MustParse(serverMemoryRequest),
+									corev1.ResourceCPU:    resource.MustParse(serverCpuRequest),
 								},
 								Limits: corev1.ResourceList{
-									corev1.ResourceMemory: resource.MustParse(constants.OpenVSXServerMemoryLimit),
-									corev1.ResourceCPU:    resource.MustParse(constants.OpenVSXServerCpuLimit),
+									corev1.ResourceMemory: resource.MustParse(serverMemoryLimit),
+									corev1.ResourceCPU:    resource.MustParse(serverCpuLimit),
 								},
 							},
 							VolumeMounts: []corev1.VolumeMount{
 								{
-									Name:      constants.OpenVSXServerComponentName + "-config",
+									Name:      serverComponentName + "-config",
 									MountPath: "/home/openvsx/server/config",
 									ReadOnly:  true,
 								},
 								{
-									Name:      constants.OpenVSXServerComponentName,
+									Name:      serverComponentName,
 									MountPath: "/openvsx/extensions", // defined in application.yaml
 								},
 							},
 							ReadinessProbe: &corev1.Probe{
 								ProbeHandler: corev1.ProbeHandler{
 									HTTPGet: &corev1.HTTPGetAction{
-										Path:   "/" + constants.OpenVSXServerGatewayPath + "/actuator/health",
-										Port:   intstr.FromInt32(constants.OpenVSXServerServicePort),
+										Path:   healthPath,
+										Port:   intstr.FromInt32(servicePort),
 										Scheme: corev1.URISchemeHTTP,
 									},
 								},
@@ -160,8 +158,8 @@ func (r *OpenVSXServerReconciler) getDeploymentSpec(cheCtx *chetypes.CheContext)
 							LivenessProbe: &corev1.Probe{
 								ProbeHandler: corev1.ProbeHandler{
 									HTTPGet: &corev1.HTTPGetAction{
-										Path:   "/" + constants.OpenVSXServerGatewayPath + "/actuator/health",
-										Port:   intstr.FromInt32(constants.OpenVSXServerServicePort),
+										Path:   healthPath,
+										Port:   intstr.FromInt32(servicePort),
 										Scheme: corev1.URISchemeHTTP,
 									},
 								},
@@ -173,8 +171,8 @@ func (r *OpenVSXServerReconciler) getDeploymentSpec(cheCtx *chetypes.CheContext)
 							StartupProbe: &corev1.Probe{
 								ProbeHandler: corev1.ProbeHandler{
 									HTTPGet: &corev1.HTTPGetAction{
-										Path:   "/" + constants.OpenVSXServerGatewayPath + "/actuator/health",
-										Port:   intstr.FromInt32(constants.OpenVSXServerServicePort),
+										Path:   healthPath,
+										Port:   intstr.FromInt32(servicePort),
 										Scheme: corev1.URISchemeHTTP,
 									},
 								},
@@ -186,11 +184,11 @@ func (r *OpenVSXServerReconciler) getDeploymentSpec(cheCtx *chetypes.CheContext)
 							Env: []corev1.EnvVar{
 								{
 									Name:  "OVSX_REGISTRY_URL",
-									Value: openvsx.GetOpenVSXServerServiceURL(cheCtx),
+									Value: getOpenVSXServiceURL(cheCtx),
 								},
 								{
 									Name:  "OVSX_SERVER_URL",
-									Value: openvsx.GetOpenVSXServerPublicURL(cheCtx),
+									Value: getOpenVSXServerPublicURL(cheCtx),
 								},
 								{
 									Name:  "CONFIG_REVISION",
@@ -198,11 +196,11 @@ func (r *OpenVSXServerReconciler) getDeploymentSpec(cheCtx *chetypes.CheContext)
 								},
 								{
 									Name:  "POSTGRESQL_PORT",
-									Value: strconv.FormatInt(int64(constants.OpenVSXDatabaseServicePort), 10),
+									Value: strconv.FormatInt(int64(openvsxdatabase.ServicePort), 10),
 								},
 								{
 									Name:  "POSTGRESQL_SERVICE",
-									Value: constants.OpenVSXDatabaseComponentName,
+									Value: openvsxdatabase.ComponentName,
 								},
 								utils.EnvVarFromSecret("POSTGRESQL_USER", credentialsSecretName, "database-user"),
 								utils.EnvVarFromSecret("POSTGRESQL_PASSWORD", credentialsSecretName, "database-password"),
@@ -214,34 +212,31 @@ func (r *OpenVSXServerReconciler) getDeploymentSpec(cheCtx *chetypes.CheContext)
 					},
 					Volumes: []corev1.Volume{
 						{
-							Name:         constants.OpenVSXServerComponentName + "-config",
-							VolumeSource: resources.VolumeSource.FromConfigMap(constants.OpenVSXServerComponentName),
+							Name:         serverComponentName + "-config",
+							VolumeSource: resources.VolumeSource.FromConfigMap(serverComponentName),
 						},
 						{
-							Name: constants.OpenVSXServerComponentName,
+							Name: serverComponentName,
 							VolumeSource: corev1.VolumeSource{
 								PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{
-									ClaimName: constants.OpenVSXServerComponentName,
+									ClaimName: serverComponentName,
 								},
 							},
 						},
 					},
 					RestartPolicy:                 corev1.RestartPolicyAlways,
-					TerminationGracePeriodSeconds: ptr.To(int64(30)),
+					TerminationGracePeriodSeconds: new(int64(30)),
 				},
 			},
 		},
 	}
 
-	var overrides *chev2.Deployment
-	if server := cheCtx.CheCluster.Spec.Components.OpenVSXRegistry.Server; server != nil {
-		overrides = server.Deployment
-	}
+	server := ptr.Deref(cheCtx.CheCluster.Spec.Components.OpenVSXRegistry.Server, chev2.OpenVSXServer{})
 
 	if err := resources.Deployment.Customize(
 		cheCtx,
 		deployment,
-		overrides,
+		server.Deployment,
 		constants.DefaultSecurityContextRunAsUser,
 		constants.DefaultSecurityContextFsGroup,
 	); err != nil {
@@ -249,4 +244,14 @@ func (r *OpenVSXServerReconciler) getDeploymentSpec(cheCtx *chetypes.CheContext)
 	}
 
 	return deployment, nil
+}
+
+func (r *OpenVSXServerReconciler) getConfigRevision(cheCtx *chetypes.CheContext) (string, error) {
+	cm := &corev1.ConfigMap{}
+	exists, err := resources.ConfigMap.Get(cheCtx, serverComponentName, cheCtx.CheCluster.Namespace, cm)
+	if !exists {
+		return "", err
+	}
+
+	return cm.ResourceVersion, nil
 }

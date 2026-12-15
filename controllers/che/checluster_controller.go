@@ -33,6 +33,9 @@ import (
 	editorsdefinitions "github.com/eclipse-che/che-operator/pkg/reconciler/editors-definitions"
 	"github.com/eclipse-che/che-operator/pkg/reconciler/labelbackfill"
 	"github.com/eclipse-che/che-operator/pkg/reconciler/networkpolicy"
+	openvsxdatabase "github.com/eclipse-che/che-operator/pkg/reconciler/openvsx/openvsx-database"
+	openvsxsecret "github.com/eclipse-che/che-operator/pkg/reconciler/openvsx/openvsx-secret"
+	openvsxserver "github.com/eclipse-che/che-operator/pkg/reconciler/openvsx/openvsx-server"
 	pluginregistry "github.com/eclipse-che/che-operator/pkg/reconciler/plugin-registry"
 	"github.com/eclipse-che/che-operator/pkg/reconciler/proxyconfig"
 	"github.com/eclipse-che/che-operator/pkg/reconciler/selfsignedcert"
@@ -55,9 +58,6 @@ import (
 	"github.com/eclipse-che/che-operator/pkg/deploy/devfileregistry"
 	"github.com/eclipse-che/che-operator/pkg/deploy/gateway"
 	identityprovider "github.com/eclipse-che/che-operator/pkg/deploy/identity-provider"
-	"github.com/eclipse-che/che-operator/pkg/deploy/openvsx"
-	openvsxdatabase "github.com/eclipse-che/che-operator/pkg/deploy/openvsx/openvsx-database"
-	openvsxserver "github.com/eclipse-che/che-operator/pkg/deploy/openvsx/openvsx-server"
 	"github.com/eclipse-che/che-operator/pkg/deploy/server"
 	"github.com/eclipse-che/che-operator/pkg/deploy/tls"
 
@@ -112,9 +112,9 @@ func NewReconciler(namespace string) *CheClusterReconciler {
 	}
 	reconcilerManager.AddReconciler(devfileregistry.NewDevfileRegistryReconciler())
 	reconcilerManager.AddReconciler(pluginregistry.NewReconciler())
-	reconcilerManager.AddReconciler(openvsx.NewOpenVSXSecretReconciler())
-	reconcilerManager.AddReconciler(openvsxdatabase.NewOpenVSXDatabaseReconciler())
-	reconcilerManager.AddReconciler(openvsxserver.NewOpenVSXServerReconciler())
+	reconcilerManager.AddReconciler(openvsxsecret.NewReconciler())
+	reconcilerManager.AddReconciler(openvsxdatabase.NewReconciler())
+	reconcilerManager.AddReconciler(openvsxserver.NewReconciler())
 	reconcilerManager.AddReconciler(editorsdefinitions.NewReconciler())
 	reconcilerManager.AddReconciler(dashboard.NewReconciler())
 	reconcilerManager.AddReconciler(gateway.NewGatewayReconciler())
@@ -211,6 +211,7 @@ func (r *CheClusterReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		Owns(&rbacv1.Role{}).
 		Owns(&rbacv1.RoleBinding{}).
 		Owns(&corev1.ServiceAccount{}).
+		Owns(&corev1.PersistentVolumeClaim{}).
 		Owns(&appsv1.Deployment{}).
 		Owns(&batchv1.CronJob{}).
 		Owns(&networking.NetworkPolicy{}).

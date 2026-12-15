@@ -88,6 +88,7 @@ func SyncObject(
 				preserveFinalizers,
 			),
 		},
+		DeleteOpts: []client.DeleteOption{client.PropagationPolicy(metav1.DeletePropagationBackground)},
 	}
 
 	if err := cw.Sync(cheCtx.Context, obj, opts); err != nil {

@@ -10,28 +10,21 @@
 //   Red Hat, Inc. - initial API and implementation
 //
 
-package openvsx_server
+package openvsxserver
 
 import (
-	"fmt"
-
+	"github.com/eclipse-che/che-operator/pkg/common/chelabels"
 	"github.com/eclipse-che/che-operator/pkg/common/chetypes"
 	"github.com/eclipse-che/che-operator/pkg/common/constants"
 	defaults "github.com/eclipse-che/che-operator/pkg/common/operator-defaults"
 	"github.com/eclipse-che/che-operator/pkg/common/utils"
-	"github.com/eclipse-che/che-operator/pkg/deploy"
-	"github.com/eclipse-che/che-operator/pkg/deploy/openvsx"
-	"github.com/eclipse-che/che-operator/pkg/provision/clientwrapper"
 	"github.com/eclipse-che/che-operator/pkg/provision/resources"
+	openvsxcommon "github.com/eclipse-che/che-operator/pkg/reconciler/openvsx/openvsx-common"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
-	"k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/types"
-	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
-	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 )
 
 func (r *OpenVSXServerReconciler) syncDefaultExtensionsConfig(cheCtx *chetypes.CheContext) error {
@@ -41,49 +34,25 @@ func (r *OpenVSXServerReconciler) syncDefaultExtensionsConfig(cheCtx *chetypes.C
 			APIVersion: "v1",
 		},
 		ObjectMeta: metav1.ObjectMeta{
-			Name:      constants.OpenVSXServerExtensionsConfigMapName,
+			Name:      publisherExtensionsConfigMapName,
 			Namespace: cheCtx.CheCluster.Namespace,
-			Labels:    deploy.GetLabels(constants.OpenVSXServerComponentName),
+			Labels:    chelabels.GetStandardLabels(serverComponentName),
 		},
 		Data: map[string]string{
 			"extensions.list": "",
 		},
 	}
 
-	if err := controllerutil.SetControllerReference(cheCtx.CheCluster, cm, cheCtx.ClusterAPI.Scheme); err != nil {
-		return err
-	}
-
-	return cheCtx.ClusterAPI.ClientWrapper.CreateIfNotExists(cheCtx.Context, cm)
+	return client.IgnoreAlreadyExists(resources.ConfigMap.Create(cheCtx, cm))
 }
 
-func (r *OpenVSXServerReconciler) getExtensionsVersion(cheCtx *chetypes.CheContext) (string, error) {
-	cm := &corev1.ConfigMap{}
-	exists, err := cheCtx.ClusterAPI.ClientWrapper.GetIgnoreNotFound(
-		cheCtx.Context,
-		types.NamespacedName{
-			Name:      constants.OpenVSXServerExtensionsConfigMapName,
-			Namespace: cheCtx.CheCluster.Namespace,
-		},
-		cm,
-	)
-	if err != nil {
-		return "", fmt.Errorf("failed to get ConfigMap: %w", err)
-	}
-	if !exists {
-		return "", nil
-	}
-
-	return cm.ResourceVersion, nil
-}
-
-func (r *OpenVSXServerReconciler) syncExtensions(cheCtx *chetypes.CheContext) (bool, error) {
+func (r *OpenVSXServerReconciler) syncExtensions(cheCtx *chetypes.CheContext) error {
 	image := defaults.GetOpenVSXImage(cheCtx.CheCluster)
 	imagePullPolicy := utils.GetPullPolicyFromDockerImage(image)
 
-	labels := deploy.GetLabels(constants.OpenVSXServerExtensionPublishJobName)
+	labels := chelabels.GetStandardLabels(publisherExtensionsComponentName)
 
-	credentialsSecret := openvsx.GetCredentialsSecretName(cheCtx)
+	credentialsSecret := openvsxcommon.GetCredentialsSecretName(cheCtx)
 
 	job := &batchv1.Job{
 		TypeMeta: metav1.TypeMeta{
@@ -91,7 +60,7 @@ func (r *OpenVSXServerReconciler) syncExtensions(cheCtx *chetypes.CheContext) (b
 			APIVersion: batchv1.SchemeGroupVersion.String(),
 		},
 		ObjectMeta: metav1.ObjectMeta{
-			Name:      constants.OpenVSXServerExtensionPublishJobName,
+			Name:      publisherExtensionsComponentName,
 			Namespace: cheCtx.CheCluster.Namespace,
 			Labels:    labels,
 		},
@@ -103,7 +72,7 @@ func (r *OpenVSXServerReconciler) syncExtensions(cheCtx *chetypes.CheContext) (b
 				Spec: corev1.PodSpec{
 					Containers: []corev1.Container{
 						{
-							Name:            constants.OpenVSXServerExtensionPublishJobName,
+							Name:            publisherExtensionsComponentName,
 							Image:           image,
 							ImagePullPolicy: corev1.PullPolicy(imagePullPolicy),
 							VolumeMounts: []corev1.VolumeMount{
@@ -116,7 +85,7 @@ func (r *OpenVSXServerReconciler) syncExtensions(cheCtx *chetypes.CheContext) (b
 							Env: append([]corev1.EnvVar{
 								{
 									Name:  "OVSX_REGISTRY_URL",
-									Value: openvsx.GetOpenVSXServerServiceURL(cheCtx),
+									Value: getOpenVSXServiceURL(cheCtx),
 								},
 								{
 									Name:  "OVSX_FORWARDED_HOST",
@@ -126,12 +95,12 @@ func (r *OpenVSXServerReconciler) syncExtensions(cheCtx *chetypes.CheContext) (b
 							}, cheCtx.Proxy.AsEnvVars()...),
 							Resources: corev1.ResourceRequirements{
 								Requests: corev1.ResourceList{
-									corev1.ResourceMemory: resource.MustParse(constants.OpenVSXExtensionJobMemoryRequest),
-									corev1.ResourceCPU:    resource.MustParse(constants.OpenVSXExtensionJobCpuRequest),
+									corev1.ResourceMemory: resource.MustParse(jobMemoryRequest),
+									corev1.ResourceCPU:    resource.MustParse(jobCpuRequest),
 								},
 								Limits: corev1.ResourceList{
-									corev1.ResourceMemory: resource.MustParse(constants.OpenVSXExtensionJobMemoryLimit),
-									corev1.ResourceCPU:    resource.MustParse(constants.OpenVSXExtensionJobCpuLimit),
+									corev1.ResourceMemory: resource.MustParse(jobMemoryLimit),
+									corev1.ResourceCPU:    resource.MustParse(jobCpuLimit),
 								},
 							},
 							Command: []string{"/home/openvsx/publish-extensions.sh", "/home/openvsx/extensions/extensions.list"},
@@ -140,18 +109,18 @@ func (r *OpenVSXServerReconciler) syncExtensions(cheCtx *chetypes.CheContext) (b
 					Volumes: []corev1.Volume{
 						{
 							Name:         "extensions",
-							VolumeSource: resources.VolumeSource.FromConfigMap(constants.OpenVSXServerExtensionsConfigMapName),
+							VolumeSource: resources.VolumeSource.FromConfigMap(publisherExtensionsConfigMapName),
 						},
 					},
 					RestartPolicy:                 corev1.RestartPolicyNever,
-					TerminationGracePeriodSeconds: ptr.To(int64(30)),
+					TerminationGracePeriodSeconds: new(int64(30)),
 				},
 			},
-			Parallelism:             ptr.To(int32(1)),
-			BackoffLimit:            ptr.To(int32(3)),
-			Completions:             ptr.To(int32(1)),
-			TTLSecondsAfterFinished: ptr.To(int32(300)),
-			ActiveDeadlineSeconds:   ptr.To(int64(1800)),
+			Parallelism:             new(int32(1)),
+			BackoffLimit:            new(int32(3)),
+			Completions:             new(int32(1)),
+			TTLSecondsAfterFinished: new(int32(300)),
+			ActiveDeadlineSeconds:   new(int64(1800)),
 		},
 	}
 
@@ -161,20 +130,15 @@ func (r *OpenVSXServerReconciler) syncExtensions(cheCtx *chetypes.CheContext) (b
 		constants.DefaultSecurityContextFsGroup,
 	)
 
-	if err := controllerutil.SetControllerReference(cheCtx.CheCluster, job, cheCtx.ClusterAPI.Scheme); err != nil {
-		return false, err
+	return client.IgnoreAlreadyExists(resources.Job.Sync(cheCtx, job))
+}
+
+func (r *OpenVSXServerReconciler) getExtensionsVersion(cheCtx *chetypes.CheContext) (string, error) {
+	cm := &corev1.ConfigMap{}
+	exists, err := resources.ConfigMap.Get(cheCtx, publisherExtensionsConfigMapName, cheCtx.CheCluster.Namespace, cm)
+	if !exists {
+		return "", err
 	}
 
-	err := cheCtx.ClusterAPI.ClientWrapper.Sync(
-		cheCtx.Context,
-		job,
-		&clientwrapper.SyncOptions{
-			DeleteOpts: []client.DeleteOption{client.PropagationPolicy(metav1.DeletePropagationBackground)},
-		},
-	)
-	if errors.IsAlreadyExists(err) {
-		return false, nil
-	}
-
-	return err == nil, err
+	return cm.ResourceVersion, nil
 }

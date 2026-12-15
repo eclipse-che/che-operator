@@ -70,9 +70,3 @@ func GetLegacyLabels(component string) map[string]string {
 func GetLabelsAndAnnotations(obj client.Object) ([]string, []string) {
 	return slices.Collect(maps.Keys(obj.GetLabels())), slices.Collect(maps.Keys(obj.GetAnnotations()))
 }
-
-func IsOperatorManagedComponent(labels map[string]string, component string) bool {
-	return labels[constants.KubernetesPartOfLabelKey] == constants.CheEclipseOrg &&
-		labels[constants.KubernetesManagedByLabelKey] == GetManagedByLabel() &&
-		labels[constants.KubernetesComponentLabelKey] == component
-}

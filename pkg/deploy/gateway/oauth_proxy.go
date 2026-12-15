@@ -146,7 +146,7 @@ func skipAuthConfig(instance *chev2.CheCluster) string {
 		skipAuthPaths = append(skipAuthPaths, "^/"+constants.PluginRegistryName)
 	}
 	if instance.IsInternalOpenVSXRegistryEnabled() {
-		skipAuthPaths = append(skipAuthPaths, "^/"+constants.OpenVSXServerGatewayPath)
+		skipAuthPaths = append(skipAuthPaths, "^/openvsx")
 	}
 	skipAuthPaths = append(skipAuthPaths, "^/$")
 	// oauth-proxy stores the unauthenticated RequestURI as the post-login redirect and

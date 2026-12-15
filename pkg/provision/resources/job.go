@@ -31,6 +31,8 @@ var Job = &jobHandler{
 		cmpopts.IgnoreFields(batchv1.Job{}, "TypeMeta", "Status"),
 		cmpopts.IgnoreFields(corev1.Container{}, "TerminationMessagePath", "TerminationMessagePolicy"),
 		cmpopts.IgnoreFields(corev1.PodSpec{}, "DNSPolicy", "SchedulerName", "DeprecatedServiceAccount"),
+		cmpopts.IgnoreFields(corev1.ConfigMapVolumeSource{}, "DefaultMode"),
+		cmpopts.IgnoreFields(corev1.SecretVolumeSource{}, "DefaultMode"),
 		cmp.Comparer(func(x, y resource.Quantity) bool { return x.Cmp(y) == 0 }),
 	},
 }

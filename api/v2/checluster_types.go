@@ -1453,7 +1453,7 @@ func (c *CheCluster) IsInternalOpenVSXRegistryEnabled() bool {
 	return ptr.Deref(c.Spec.Components.OpenVSXRegistry.Enable, defaults.GetOpenVSXRegistryEnabled() == "true")
 }
 
-func (c *CheCluster) IsExtensionAutoUpdateEnabled() bool {
+func (c *CheCluster) IsExtensionAutoUpdaterEnabled() bool {
 	return c.IsInternalOpenVSXRegistryEnabled() &&
 		c.Spec.Components.OpenVSXRegistry.ExtensionAutoUpdate != nil &&
 		ptr.Deref(c.Spec.Components.OpenVSXRegistry.ExtensionAutoUpdate.Enable, false)
