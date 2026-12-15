@@ -83,7 +83,7 @@ func (c *CheRoutingSolver) provisionOAuthProxyPodAdditions(
 	scope := "user:info user:check-access"
 	cookieExpire := (time.Duration(constants.DefaultOAuthProxyCookieExpireSeconds) * time.Second).String()
 	args := fmt.Sprintf(`COOKIE_SECRET=$(openssl rand -base64 32) && \
-OPENSHIFT_SAR="{\"namespace\":\"%s\",\"verb\":\"get\",\"group\":\"workspace.devfile.io\",\"resource\":\"devworkspaces\"}" && \
+OPENSHIFT_SAR="{\"namespace\":\"%s\",\"verb\":\"get\",\"resourceAPIGroup\":\"workspace.devfile.io\",\"resource\":\"devworkspaces\"}" && \
 /usr/bin/oauth-proxy \
   --http-address=:%d \
   --provider=openshift \
