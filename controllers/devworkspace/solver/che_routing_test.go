@@ -134,6 +134,11 @@ func assertSecurePodAdditions(t *testing.T, routing *dwo.DevWorkspaceRouting, ob
 		assert.Contains(t, objs.PodAdditions.Containers[1].Args[0], "--upstream=http://127.0.0.1:9999")
 		assert.Contains(t, objs.PodAdditions.Containers[1].Args[0],
 			"--client-id='system:serviceaccount:"+routing.Namespace+":"+getOAuthProxyServiceAccountName(routing)+"'")
+		// the authorization.openshift.io/v1 wire format names the API group field 'resourceAPIGroup';
+		// a 'group' key would be silently ignored, so the review would check the core group instead
+		// and deny non-admin users
+		assert.Contains(t, objs.PodAdditions.Containers[1].Args[0],
+			`\"resourceAPIGroup\":\"workspace.devfile.io\"`)
 
 		assert.Equal(t, int32(4180), objs.PodAdditions.Containers[1].Ports[0].ContainerPort)
 	}
