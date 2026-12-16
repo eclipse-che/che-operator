@@ -46,7 +46,7 @@ func (c *DevWorkspaceNamespaceReconciler) Finalize(_ *chetypes.CheContext) error
 }
 
 func (c *DevWorkspaceNamespaceReconciler) discover(cheCtx *chetypes.CheContext) error {
-	namespace, err := dwo.GetOperatorNamespace(cheCtx.Context)
+	namespace, err := dwo.GetOperatorNamespace(cheCtx)
 	if err != nil {
 		return err
 	}

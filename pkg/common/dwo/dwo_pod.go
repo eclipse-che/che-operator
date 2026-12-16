@@ -13,43 +13,26 @@
 package dwo
 
 import (
-	"context"
-	"fmt"
 	"slices"
 
-	"github.com/eclipse-che/che-operator/pkg/common/clusterapi"
+	"github.com/eclipse-che/che-operator/pkg/common/chetypes"
 	"github.com/eclipse-che/che-operator/pkg/common/constants"
 	"github.com/eclipse-che/che-operator/pkg/common/utils"
+	"github.com/eclipse-che/che-operator/pkg/provision/resources"
 	corev1 "k8s.io/api/core/v1"
-	"k8s.io/apimachinery/pkg/labels"
-	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
-func GetPods(context context.Context, namespace string) ([]*corev1.Pod, error) {
-	cw := clusterapi.Get().ClientWrapper
-
-	opts := &client.ListOptions{
-		LabelSelector: labels.SelectorFromSet(GetOperatorLabels()),
-		Namespace:     namespace,
-	}
-	items, err := cw.List(context, &corev1.PodList{}, opts)
+func GetPods(cheCtx *chetypes.CheContext, namespace string) ([]corev1.Pod, error) {
+	pods, err := resources.Pod.List(cheCtx, namespace, GetOperatorLabels())
 	if err != nil {
-		return nil, fmt.Errorf("failed to list DevWorkspace operator pods: %w", err)
+		return nil, err
 	}
 
-	pods := slices.DeleteFunc(items,
-		func(item runtime.Object) bool {
-			pod, ok := item.(*corev1.Pod)
-			return !ok || pod.Spec.ServiceAccountName != constants.DWOServiceAccountName
-		},
-	)
-
-	return utils.Map(pods,
-		func(obj runtime.Object) *corev1.Pod {
-			return obj.(*corev1.Pod)
-		},
-	), nil
+	return slices.DeleteFunc(pods,
+		func(pod corev1.Pod) bool {
+			return pod.Spec.ServiceAccountName != constants.DWOServiceAccountName
+		}), nil
 }
 
 // IsOperatorPod returns true if the object is a DevWorkspace Operator controller pod.

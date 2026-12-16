@@ -21,7 +21,6 @@ import (
 	"github.com/eclipse-che/che-operator/pkg/common/chetypes"
 	"github.com/eclipse-che/che-operator/pkg/common/constants"
 	"github.com/eclipse-che/che-operator/pkg/common/utils"
-	"github.com/eclipse-che/che-operator/pkg/deploy"
 	"github.com/eclipse-che/che-operator/pkg/deploy/gateway"
 	"github.com/eclipse-che/che-operator/pkg/provision/resources"
 	"github.com/eclipse-che/che-operator/pkg/reconciler"
@@ -218,7 +217,7 @@ func (r *OpenVSXServerReconciler) syncPVC(cheCtx *chetypes.CheContext) error {
 	pvc := &corev1.PersistentVolumeClaim{}
 	exists, err := resources.PVC.Get(cheCtx, serverComponentName, cheCtx.CheCluster.Namespace, pvc)
 	if err != nil {
-		return fmt.Errorf("failed to get PVC: %w", err)
+		return err
 	}
 	if exists {
 		pvc.Spec.Resources.Requests[corev1.ResourceStorage] = resource.MustParse(claimSize)
@@ -233,7 +232,7 @@ func (r *OpenVSXServerReconciler) syncPVC(cheCtx *chetypes.CheContext) error {
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      serverComponentName,
 			Namespace: cheCtx.CheCluster.Namespace,
-			Labels:    deploy.GetLabels(serverComponentName),
+			Labels:    chelabels.GetStandardLabels(serverComponentName),
 		},
 		Spec: corev1.PersistentVolumeClaimSpec{
 			AccessModes: []corev1.PersistentVolumeAccessMode{corev1.ReadWriteOnce},

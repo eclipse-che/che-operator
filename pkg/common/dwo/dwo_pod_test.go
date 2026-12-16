@@ -100,7 +100,7 @@ func TestGetPods(t *testing.T) {
 
 			cheCtx := test.NewCheContextBuilder().WithObjects(testCase.initObjects...).Build()
 
-			pods, err := GetPods(cheCtx.Context, testCase.namespace)
+			pods, err := GetPods(cheCtx, testCase.namespace)
 			assert.NoError(t, err)
 
 			podNames := make([]string, 0, len(pods))

@@ -13,7 +13,6 @@
 package dwo
 
 import (
-	"context"
 	"fmt"
 
 	"github.com/eclipse-che/che-operator/pkg/common/chetypes"
@@ -28,8 +27,8 @@ func GetOperatorLabels() map[string]string {
 	}
 }
 
-func GetOperatorNamespace(ctx context.Context) (string, error) {
-	pods, err := GetPods(ctx, "")
+func GetOperatorNamespace(cheCtx *chetypes.CheContext) (string, error) {
+	pods, err := GetPods(cheCtx, "")
 	if err != nil {
 		return "", err
 	}
@@ -55,7 +54,7 @@ func GetProjectCloneImage(cheCtx *chetypes.CheContext) (string, error) {
 		return projectCloneContainer.Image, nil
 	}
 
-	pods, err := GetPods(cheCtx.Context, cheCtx.DWONamespace)
+	pods, err := GetPods(cheCtx, cheCtx.DWONamespace)
 	if err != nil {
 		return "", err
 	}
@@ -69,7 +68,7 @@ func GetProjectCloneImage(cheCtx *chetypes.CheContext) (string, error) {
 		}
 
 		if newestPod == nil || newestPod.CreationTimestamp.Before(&pod.CreationTimestamp) {
-			newestPod = pod
+			newestPod = &pod
 		}
 	}
 
