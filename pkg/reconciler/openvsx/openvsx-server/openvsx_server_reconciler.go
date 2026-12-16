@@ -17,7 +17,6 @@ import (
 	"fmt"
 
 	"github.com/eclipse-che/che-operator/pkg/common/chelabels"
-	"github.com/eclipse-che/che-operator/pkg/common/cheproxy"
 	"github.com/eclipse-che/che-operator/pkg/common/chetypes"
 	"github.com/eclipse-che/che-operator/pkg/common/constants"
 	"github.com/eclipse-che/che-operator/pkg/common/utils"
@@ -49,8 +48,8 @@ const (
 	jobCpuLimit      = "500m"
 	jobCpuRequest    = "100m"
 
-	publisherExtensionsComponentName = "openvsx-server-publisher"
-	publisherExtensionsConfigMapName = "openvsx-server-extensions"
+	extensionsPublisherComponentName = "openvsx-server-publisher"
+	extensionsConfigMapName          = "openvsx-server-extensions"
 
 	extensionAutoUpdaterComponentName = "openvsx-server-extensions-update"
 	extensionAutoUpdaterSchedule      = "0 0 * * 0"
@@ -78,10 +77,7 @@ var (
 )
 
 func NewReconciler() *OpenVSXServerReconciler {
-	return &OpenVSXServerReconciler{
-		extensionsVersion:          "",
-		extensionsProxyFingerprint: "",
-	}
+	return &OpenVSXServerReconciler{}
 }
 
 func (r *OpenVSXServerReconciler) Reconcile(cheCtx *chetypes.CheContext) (reconcile.Result, bool, error) {
@@ -129,16 +125,16 @@ func (r *OpenVSXServerReconciler) syncAll(cheCtx *chetypes.CheContext) error {
 		return err
 	}
 
-	if err := r.syncDefaultExtensionsConfig(cheCtx); err != nil {
+	if err := r.syncExtensionsListConfigMap(cheCtx); err != nil {
 		return err
 	}
 
 	if cheCtx.CheCluster.IsExtensionAutoUpdaterEnabled() {
-		if err := r.syncExtensionUpdaterCronJob(cheCtx); err != nil {
+		if err := r.syncExtensionsAutoUpdateCronJob(cheCtx); err != nil {
 			return err
 		}
 	} else {
-		if err := r.deleteExtensionUpdaterCronJob(cheCtx); err != nil {
+		if err := r.deleteExtensionsAutoUpdateCronJob(cheCtx); err != nil {
 			return err
 		}
 	}
@@ -147,26 +143,30 @@ func (r *OpenVSXServerReconciler) syncAll(cheCtx *chetypes.CheContext) error {
 	// Flyway migrations on startup, and writing to a schema that is still being migrated
 	// fails. The publisher Job below authenticates with the token this Job inserts.
 	if !r.databaseProvisioned {
-		if err := r.syncDatabaseProvisioner(cheCtx); err != nil {
+		if err := r.syncDatabaseProvisionJob(cheCtx); err != nil {
 			return err
 		}
 
 		r.databaseProvisioned = true
 	}
 
-	extensionsVersion, err := r.getExtensionsVersion(cheCtx)
+	// The publisher Job is synced only when the extensions list revision or the proxy
+	// settings changed since the last successful sync: the Job pod template is immutable,
+	// so every sync that sees a difference deletes and recreates the Job.
+	extensionsVersion, err := getConfigMapRevision(cheCtx, extensionsConfigMapName)
 	if err != nil {
 		return err
 	}
 	proxyFingerprint := getProxyFingerprint(cheCtx.Proxy)
+
 	if extensionsVersion != r.extensionsVersion || proxyFingerprint != r.extensionsProxyFingerprint {
-		if err = r.syncExtensions(cheCtx); err != nil {
+		if err = r.syncPublishExtensionsJob(cheCtx); err != nil {
 			return err
 		}
-
-		r.extensionsVersion = extensionsVersion
-		r.extensionsProxyFingerprint = proxyFingerprint
 	}
+
+	r.extensionsVersion = extensionsVersion
+	r.extensionsProxyFingerprint = proxyFingerprint
 
 	return nil
 }
@@ -291,12 +291,12 @@ func (r *OpenVSXServerReconciler) syncGatewayConfig(cheCtx *chetypes.CheContext)
 }
 
 func (r *OpenVSXServerReconciler) syncStatus(cheCtx *chetypes.CheContext) error {
-	cheCtx.CheCluster.Status.OpenVSXURL = getOpenVSXServerPublicURL(cheCtx)
+	cheCtx.CheCluster.Status.OpenVSXURL = getOpenVSXPublicURL(cheCtx)
 	return resources.CheCluster.SyncStatus(cheCtx)
 }
 
 func (r *OpenVSXServerReconciler) deleteAll(cheCtx *chetypes.CheContext) error {
-	if err := r.deleteExtensionUpdaterCronJob(cheCtx); err != nil {
+	if err := r.deleteExtensionsAutoUpdateCronJob(cheCtx); err != nil {
 		return err
 	}
 
@@ -304,7 +304,7 @@ func (r *OpenVSXServerReconciler) deleteAll(cheCtx *chetypes.CheContext) error {
 		return err
 	}
 
-	if err := resources.Job.Delete(cheCtx, publisherExtensionsComponentName, cheCtx.CheCluster.Namespace); err != nil {
+	if err := resources.Job.Delete(cheCtx, extensionsPublisherComponentName, cheCtx.CheCluster.Namespace); err != nil {
 		return err
 	}
 
@@ -325,7 +325,7 @@ func (r *OpenVSXServerReconciler) deleteAll(cheCtx *chetypes.CheContext) error {
 		return err
 	}
 
-	if err := resources.ConfigMap.Delete(cheCtx, publisherExtensionsConfigMapName, cheCtx.CheCluster.Namespace); err != nil {
+	if err := resources.ConfigMap.Delete(cheCtx, extensionsConfigMapName, cheCtx.CheCluster.Namespace); err != nil {
 		return err
 	}
 
@@ -341,7 +341,7 @@ func (r *OpenVSXServerReconciler) deleteAll(cheCtx *chetypes.CheContext) error {
 	return nil
 }
 
-func (r *OpenVSXServerReconciler) deleteExtensionUpdaterCronJob(cheCtx *chetypes.CheContext) error {
+func (r *OpenVSXServerReconciler) deleteExtensionsAutoUpdateCronJob(cheCtx *chetypes.CheContext) error {
 	return resources.CronJob.Delete(cheCtx, extensionAutoUpdaterComponentName, cheCtx.CheCluster.Namespace)
 }
 
@@ -349,18 +349,10 @@ func (r *OpenVSXServerReconciler) Finalize(_ *chetypes.CheContext) error {
 	return nil
 }
 
-// getProxyFingerprint returns a stable string for the proxy settings injected into the publisher Job.
-func getProxyFingerprint(proxy *cheproxy.Proxy) string {
-	if proxy == nil {
-		return ""
-	}
-	return fmt.Sprintf("%s|%s|%s", proxy.HttpProxy, proxy.HttpsProxy, proxy.NoProxy)
-}
-
-func getOpenVSXServerPublicURL(cheCtx *chetypes.CheContext) string {
+func getOpenVSXPublicURL(cheCtx *chetypes.CheContext) string {
 	return fmt.Sprintf("https://%s/%s", cheCtx.CheHost, pathPrefix)
 }
 
-func getOpenVSXServiceURL(cheCtx *chetypes.CheContext) string {
+func getOpenVSXInternalURL(cheCtx *chetypes.CheContext) string {
 	return fmt.Sprintf("http://%s.%s.svc:%d/%s", serverComponentName, cheCtx.CheCluster.Namespace, servicePort, pathPrefix)
 }

@@ -13,7 +13,10 @@
 package openvsxserver
 
 import (
+	"fmt"
+
 	"github.com/eclipse-che/che-operator/pkg/common/chelabels"
+	"github.com/eclipse-che/che-operator/pkg/common/cheproxy"
 	"github.com/eclipse-che/che-operator/pkg/common/chetypes"
 	"github.com/eclipse-che/che-operator/pkg/common/constants"
 	defaults "github.com/eclipse-che/che-operator/pkg/common/operator-defaults"
@@ -27,14 +30,14 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
-func (r *OpenVSXServerReconciler) syncDefaultExtensionsConfig(cheCtx *chetypes.CheContext) error {
+func (r *OpenVSXServerReconciler) syncExtensionsListConfigMap(cheCtx *chetypes.CheContext) error {
 	cm := &corev1.ConfigMap{
 		TypeMeta: metav1.TypeMeta{
 			Kind:       "ConfigMap",
 			APIVersion: "v1",
 		},
 		ObjectMeta: metav1.ObjectMeta{
-			Name:      publisherExtensionsConfigMapName,
+			Name:      extensionsConfigMapName,
 			Namespace: cheCtx.CheCluster.Namespace,
 			Labels:    chelabels.GetStandardLabels(serverComponentName),
 		},
@@ -46,13 +49,16 @@ func (r *OpenVSXServerReconciler) syncDefaultExtensionsConfig(cheCtx *chetypes.C
 	return client.IgnoreAlreadyExists(resources.ConfigMap.Create(cheCtx, cm))
 }
 
-func (r *OpenVSXServerReconciler) syncExtensions(cheCtx *chetypes.CheContext) error {
+func (r *OpenVSXServerReconciler) syncPublishExtensionsJob(cheCtx *chetypes.CheContext) error {
 	image := defaults.GetOpenVSXImage(cheCtx.CheCluster)
 	imagePullPolicy := utils.GetPullPolicyFromDockerImage(image)
 
-	labels := chelabels.GetStandardLabels(publisherExtensionsComponentName)
+	labels := chelabels.GetStandardLabels(extensionsPublisherComponentName)
 
-	credentialsSecret := openvsxcommon.GetCredentialsSecretName(cheCtx)
+	env, err := r.collectPublishExtensionsJobEnvVars(cheCtx)
+	if err != nil {
+		return err
+	}
 
 	job := &batchv1.Job{
 		TypeMeta: metav1.TypeMeta{
@@ -60,7 +66,7 @@ func (r *OpenVSXServerReconciler) syncExtensions(cheCtx *chetypes.CheContext) er
 			APIVersion: batchv1.SchemeGroupVersion.String(),
 		},
 		ObjectMeta: metav1.ObjectMeta{
-			Name:      publisherExtensionsComponentName,
+			Name:      extensionsPublisherComponentName,
 			Namespace: cheCtx.CheCluster.Namespace,
 			Labels:    labels,
 		},
@@ -72,7 +78,7 @@ func (r *OpenVSXServerReconciler) syncExtensions(cheCtx *chetypes.CheContext) er
 				Spec: corev1.PodSpec{
 					Containers: []corev1.Container{
 						{
-							Name:            publisherExtensionsComponentName,
+							Name:            extensionsPublisherComponentName,
 							Image:           image,
 							ImagePullPolicy: corev1.PullPolicy(imagePullPolicy),
 							VolumeMounts: []corev1.VolumeMount{
@@ -82,17 +88,7 @@ func (r *OpenVSXServerReconciler) syncExtensions(cheCtx *chetypes.CheContext) er
 									ReadOnly:  true,
 								},
 							},
-							Env: append([]corev1.EnvVar{
-								{
-									Name:  "OVSX_REGISTRY_URL",
-									Value: getOpenVSXServiceURL(cheCtx),
-								},
-								{
-									Name:  "OVSX_FORWARDED_HOST",
-									Value: cheCtx.CheHost,
-								},
-								utils.EnvVarFromSecret("OVSX_PAT", credentialsSecret, "openvsx-publisher-token"),
-							}, cheCtx.Proxy.AsEnvVars()...),
+							Env: env,
 							Resources: corev1.ResourceRequirements{
 								Requests: corev1.ResourceList{
 									corev1.ResourceMemory: resource.MustParse(jobMemoryRequest),
@@ -109,7 +105,7 @@ func (r *OpenVSXServerReconciler) syncExtensions(cheCtx *chetypes.CheContext) er
 					Volumes: []corev1.Volume{
 						{
 							Name:         "extensions",
-							VolumeSource: resources.VolumeSource.FromConfigMap(publisherExtensionsConfigMapName),
+							VolumeSource: resources.VolumeSource.FromConfigMap(extensionsConfigMapName),
 						},
 					},
 					RestartPolicy:                 corev1.RestartPolicyNever,
@@ -133,12 +129,53 @@ func (r *OpenVSXServerReconciler) syncExtensions(cheCtx *chetypes.CheContext) er
 	return client.IgnoreAlreadyExists(resources.Job.Sync(cheCtx, job))
 }
 
-func (r *OpenVSXServerReconciler) getExtensionsVersion(cheCtx *chetypes.CheContext) (string, error) {
+func (r *OpenVSXServerReconciler) collectPublishExtensionsJobEnvVars(cheCtx *chetypes.CheContext) ([]corev1.EnvVar, error) {
+	credentialsSecret := openvsxcommon.GetCredentialsSecretName(cheCtx)
+
+	revision, err := getConfigMapRevision(cheCtx, extensionsConfigMapName)
+	if err != nil {
+		return nil, err
+	}
+
+	env := []corev1.EnvVar{
+		{
+			Name:  "OVSX_REGISTRY_URL",
+			Value: getOpenVSXInternalURL(cheCtx),
+		},
+		{
+			Name:  "OVSX_FORWARDED_HOST",
+			Value: cheCtx.CheHost,
+		},
+		{
+			Name:  "EXTENSIONS_REVISION",
+			Value: revision,
+		},
+	}
+
+	env = append(env, cheCtx.Proxy.AsEnvVars()...)
+	env = append(env, utils.EnvVarFromSecret("OVSX_PAT", credentialsSecret, "openvsx-publisher-token"))
+
+	return env, nil
+}
+
+// getConfigMapRevision returns the resource revision of the given ConfigMap. It is used
+// to trigger a redeploy/re-run of the components that consume the ConfigMap content.
+func getConfigMapRevision(cheCtx *chetypes.CheContext, name string) (string, error) {
 	cm := &corev1.ConfigMap{}
-	exists, err := resources.ConfigMap.Get(cheCtx, publisherExtensionsConfigMapName, cheCtx.CheCluster.Namespace, cm)
+	exists, err := resources.ConfigMap.Get(cheCtx, name, cheCtx.CheCluster.Namespace, cm)
 	if !exists {
 		return "", err
 	}
 
 	return cm.ResourceVersion, nil
+}
+
+// getProxyFingerprint returns a stable string for the proxy settings injected into the
+// publisher Job, used to detect proxy changes without resyncing the Job.
+func getProxyFingerprint(proxy *cheproxy.Proxy) string {
+	if proxy == nil {
+		return ""
+	}
+
+	return fmt.Sprintf("%s|%s|%s", proxy.HttpProxy, proxy.HttpsProxy, proxy.NoProxy)
 }

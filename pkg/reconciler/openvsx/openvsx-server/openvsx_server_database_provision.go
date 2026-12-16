@@ -63,14 +63,14 @@ INSERT INTO personal_access_token
   ON CONFLICT (id) DO NOTHING;
 EOSQL`
 
-// syncDatabaseProvisioner reports whether the Job seeding the OpenVSX users and their
+// syncDatabaseProvisionJob reports whether the Job seeding the OpenVSX users and their
 // personal access tokens has completed successfully, creating it when it is missing.
 //
 // It must only be called once openvsx-server is ready. openvsx-server applies the Flyway
 // migrations on startup and they rewrite the schema in place: one migration adds NOT NULL
 // columns to personal_access_token and a later one supplies their defaults, so an INSERT
 // issued while the migrations run fails with a not-null violation.
-func (r *OpenVSXServerReconciler) syncDatabaseProvisioner(cheCtx *chetypes.CheContext) error {
+func (r *OpenVSXServerReconciler) syncDatabaseProvisionJob(cheCtx *chetypes.CheContext) error {
 	job := &batchv1.Job{}
 	exists, err := resources.Job.Get(cheCtx, databaseProvisionerComponentName, cheCtx.CheCluster.Namespace, job)
 	if err != nil {

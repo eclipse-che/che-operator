@@ -13,10 +13,12 @@
 package dwo
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/eclipse-che/che-operator/pkg/common/chetypes"
 	"github.com/eclipse-che/che-operator/pkg/common/constants"
+	"github.com/eclipse-che/che-operator/pkg/provision/clientwrapper"
 	corev1 "k8s.io/api/core/v1"
 )
 
@@ -27,8 +29,8 @@ func GetOperatorLabels() map[string]string {
 	}
 }
 
-func GetOperatorNamespace(cheCtx *chetypes.CheContext) (string, error) {
-	pods, err := GetPods(cheCtx, "")
+func GetOperatorNamespace(ctx context.Context, clientWrapper clientwrapper.ClientWrapper) (string, error) {
+	pods, err := GetPods(ctx, clientWrapper, "")
 	if err != nil {
 		return "", err
 	}
@@ -54,7 +56,7 @@ func GetProjectCloneImage(cheCtx *chetypes.CheContext) (string, error) {
 		return projectCloneContainer.Image, nil
 	}
 
-	pods, err := GetPods(cheCtx, cheCtx.DWONamespace)
+	pods, err := GetPods(cheCtx.Context, cheCtx.ClusterAPI.ClientWrapper, cheCtx.DWONamespace)
 	if err != nil {
 		return "", err
 	}

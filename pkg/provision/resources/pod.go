@@ -13,12 +13,8 @@
 package resources
 
 import (
-	"github.com/eclipse-che/che-operator/pkg/common/chetypes"
 	"github.com/eclipse-che/che-operator/pkg/common/infrastructure"
-	"github.com/eclipse-che/che-operator/pkg/provision/syncher"
 	corev1 "k8s.io/api/core/v1"
-	"k8s.io/apimachinery/pkg/labels"
-	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
 var Pod = &podHandler{}
@@ -42,24 +38,6 @@ func (h *podHandler) EnsureSecurityStandards(pod *corev1.PodSpec, userId int64, 
 		}
 		pod.SecurityContext.SeccompProfile.Type = corev1.SeccompProfileTypeRuntimeDefault
 	}
-}
-
-func (h *podHandler) List(
-	cheCtx *chetypes.CheContext,
-	namespace string,
-	matchLabels map[string]string,
-) ([]corev1.Pod, error) {
-	listOptions := &client.ListOptions{Namespace: namespace}
-	if len(matchLabels) > 0 {
-		listOptions.LabelSelector = labels.SelectorFromSet(matchLabels)
-	}
-
-	pods := &corev1.PodList{}
-	if err := syncher.List(cheCtx, pods, listOptions); err != nil {
-		return nil, err
-	}
-
-	return pods.Items, nil
 }
 
 func (h *podHandler) ensureSecurityStandardsForContainers(containers []corev1.Container) {

@@ -29,6 +29,11 @@ var Job = &jobHandler{
 	allowForceRecreate: true,
 	diff: cmp.Options{
 		cmpopts.IgnoreFields(batchv1.Job{}, "TypeMeta", "Status"),
+		// the API server defaults these fields on create and generates the selector,
+		// so they must stay out of the comparison, otherwise every reconcile is a diff
+		cmpopts.IgnoreFields(batchv1.JobSpec{}, "CompletionMode", "Suspend", "PodReplacementPolicy", "ManualSelector", "ManagedBy", "Selector"),
+		// the API server also adds the controller-uid and job-name labels to the pod template
+		cmpopts.IgnoreFields(corev1.PodTemplateSpec{}, "ObjectMeta.Labels"),
 		cmpopts.IgnoreFields(corev1.Container{}, "TerminationMessagePath", "TerminationMessagePolicy"),
 		cmpopts.IgnoreFields(corev1.PodSpec{}, "DNSPolicy", "SchedulerName", "DeprecatedServiceAccount"),
 		cmpopts.IgnoreFields(corev1.ConfigMapVolumeSource{}, "DefaultMode"),

@@ -108,7 +108,7 @@ var _ = Describe("OpenVSXServerReconciler extension auto-update", func() {
 		buildCronJob := func(autoUpdate *chev2.ExtensionAutoUpdate) *batchv1.CronJob {
 			cheCtx.CheCluster.Spec.Components.OpenVSXRegistry.ExtensionAutoUpdate = autoUpdate
 
-			cronJob, err := reconciler.buildExtensionsUpdateCronJob(cheCtx)
+			cronJob, err := reconciler.buildExtensionsAutoUpdateCronJob(cheCtx)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(cronJob).NotTo(BeNil())
 
@@ -141,7 +141,7 @@ var _ = Describe("OpenVSXServerReconciler extension auto-update", func() {
 			Expect(container.Image).To(Equal(defaults.GetOpenVSXImage(cheCtx.CheCluster)))
 
 			envs := envMap(container.Env)
-			Expect(envs).To(HaveKeyWithValue("OVSX_REGISTRY_URL", getOpenVSXServiceURL(cheCtx)))
+			Expect(envs).To(HaveKeyWithValue("OVSX_REGISTRY_URL", getOpenVSXInternalURL(cheCtx)))
 			Expect(envs).To(HaveKeyWithValue("VSCODE_ENGINE_VERSION", engineVersion))
 			Expect(envs).To(HaveKeyWithValue("EXCLUDE_EXTENSIONS", "redhat.java,redhat.vscode-xml"))
 			Expect(envs).To(HaveKeyWithValue("OVSX_FORWARDED_HOST", "eclipse-che.apps.example.com"))

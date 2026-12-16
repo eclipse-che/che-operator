@@ -34,16 +34,16 @@ import (
 )
 
 func (r *OpenVSXServerReconciler) syncDeployment(cheCtx *chetypes.CheContext) error {
-	spec, err := r.buildDeployment(cheCtx)
+	deployment, err := r.buildDeployment(cheCtx)
 	if err != nil {
 		return err
 	}
 
-	return resources.Deployment.Sync(cheCtx, spec)
+	return resources.Deployment.Sync(cheCtx, deployment)
 }
 
 func (r *OpenVSXServerReconciler) buildDeployment(cheCtx *chetypes.CheContext) (*appsv1.Deployment, error) {
-	configRevision, err := r.getConfigRevision(cheCtx)
+	configRevision, err := getConfigMapRevision(cheCtx, serverComponentName)
 	if err != nil {
 		return nil, err
 	}
@@ -138,7 +138,7 @@ func (r *OpenVSXServerReconciler) buildDeployment(cheCtx *chetypes.CheContext) (
 								},
 								{
 									Name:      serverComponentName,
-									MountPath: "/openvsx/extensions", // defined in application.yaml
+									MountPath: "/openvsx/extensions", // defined in pkg/reconciler/openvsx/openvsx-server/application.yml
 								},
 							},
 							ReadinessProbe: &corev1.Probe{
@@ -184,11 +184,11 @@ func (r *OpenVSXServerReconciler) buildDeployment(cheCtx *chetypes.CheContext) (
 							Env: []corev1.EnvVar{
 								{
 									Name:  "OVSX_REGISTRY_URL",
-									Value: getOpenVSXServiceURL(cheCtx),
+									Value: getOpenVSXInternalURL(cheCtx),
 								},
 								{
 									Name:  "OVSX_SERVER_URL",
-									Value: getOpenVSXServerPublicURL(cheCtx),
+									Value: getOpenVSXPublicURL(cheCtx),
 								},
 								{
 									Name:  "CONFIG_REVISION",
@@ -244,14 +244,4 @@ func (r *OpenVSXServerReconciler) buildDeployment(cheCtx *chetypes.CheContext) (
 	}
 
 	return deployment, nil
-}
-
-func (r *OpenVSXServerReconciler) getConfigRevision(cheCtx *chetypes.CheContext) (string, error) {
-	cm := &corev1.ConfigMap{}
-	exists, err := resources.ConfigMap.Get(cheCtx, serverComponentName, cheCtx.CheCluster.Namespace, cm)
-	if !exists {
-		return "", err
-	}
-
-	return cm.ResourceVersion, nil
 }

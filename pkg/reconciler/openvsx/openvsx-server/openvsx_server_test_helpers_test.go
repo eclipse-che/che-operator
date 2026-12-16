@@ -51,7 +51,7 @@ func provisionJobKey(cheCtx *chetypes.CheContext) types.NamespacedName {
 }
 
 func publishJobKey(cheCtx *chetypes.CheContext) types.NamespacedName {
-	return types.NamespacedName{Name: publisherExtensionsComponentName, Namespace: cheCtx.CheCluster.Namespace}
+	return types.NamespacedName{Name: extensionsPublisherComponentName, Namespace: cheCtx.CheCluster.Namespace}
 }
 
 func cronJobKey(cheCtx *chetypes.CheContext) types.NamespacedName {
@@ -96,6 +96,10 @@ func reconcileUntilDone(
 func markServerDeploymentAvailable(cheCtx *chetypes.CheContext) {
 	deployment := &appsv1.Deployment{}
 	if exists, _ := cheCtx.ClusterAPI.ClientWrapper.GetIgnoreNotFound(cheCtx.Context, serverKey(cheCtx), deployment); exists {
+		// a real API server rejects availableReplicas greater than replicas/readyReplicas,
+		// so all replica counters must be set together
+		deployment.Status.Replicas = 1
+		deployment.Status.ReadyReplicas = 1
 		deployment.Status.AvailableReplicas = 1
 		deployment.Status.UnavailableReplicas = 0
 		deployment.Status.ObservedGeneration = deployment.Generation
@@ -114,12 +118,22 @@ func markDatabaseProvisionJobFailed(cheCtx *chetypes.CheContext) {
 func setDatabaseProvisionJobCondition(cheCtx *chetypes.CheContext, conditionType batchv1.JobConditionType) {
 	job := &batchv1.Job{}
 	if exists, _ := cheCtx.ClusterAPI.ClientWrapper.GetIgnoreNotFound(cheCtx.Context, provisionJobKey(cheCtx), job); exists {
+		now := metav1.Now()
+
 		if conditionType == batchv1.JobComplete {
 			job.Status.Succeeded = 1
 		} else {
 			job.Status.Failed = 1
 		}
 
+		// a real API server validates the terminal job conditions: startTime and
+		// completionTime are required for a finished job, and Complete=True/Failed=True
+		// may only be set after the corresponding SuccessCriteriaMet/FailureTarget condition
+		if job.Status.StartTime.IsZero() {
+			job.Status.StartTime = &now
+		}
+
+		job.Status.CompletionTime = &now
 		job.Status.Conditions = []batchv1.JobCondition{
 			{
 				Type:   conditionType,
@@ -127,6 +141,20 @@ func setDatabaseProvisionJobCondition(cheCtx *chetypes.CheContext, conditionType
 				Reason: "BackoffLimitExceeded",
 			},
 		}
+		if conditionType == batchv1.JobComplete {
+			job.Status.Conditions = append(job.Status.Conditions, batchv1.JobCondition{
+				Type:   batchv1.JobSuccessCriteriaMet,
+				Status: corev1.ConditionTrue,
+				Reason: "BackoffLimitExceeded",
+			})
+		} else {
+			job.Status.Conditions = append(job.Status.Conditions, batchv1.JobCondition{
+				Type:   batchv1.JobFailureTarget,
+				Status: corev1.ConditionTrue,
+				Reason: "BackoffLimitExceeded",
+			})
+		}
+
 		_ = cheCtx.ClusterAPI.Client.Status().Update(cheCtx.Context, job)
 	}
 }

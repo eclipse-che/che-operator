@@ -58,13 +58,13 @@ var _ = Describe("OpenVSXServerReconciler", func() {
 			&corev1.ConfigMap{},
 		)).To(Succeed())
 		Expect(test.ExpectFound(
-			types.NamespacedName{Name: publisherExtensionsConfigMapName, Namespace: cheCtx.CheCluster.Namespace},
+			types.NamespacedName{Name: extensionsConfigMapName, Namespace: cheCtx.CheCluster.Namespace},
 			&corev1.ConfigMap{},
 		)).To(Succeed())
 		Expect(test.ExpectFound(publishJobKey(cheCtx), &batchv1.Job{})).To(Succeed())
 
 		// the status must expose the public OpenVSX URL
-		Expect(cheCtx.CheCluster.Status.OpenVSXURL).To(Equal(getOpenVSXServerPublicURL(cheCtx)))
+		Expect(cheCtx.CheCluster.Status.OpenVSXURL).To(Equal(getOpenVSXPublicURL(cheCtx)))
 	})
 
 	It("should delete all resources when the internal registry is disabled", func() {
@@ -85,7 +85,7 @@ var _ = Describe("OpenVSXServerReconciler", func() {
 			&corev1.ConfigMap{},
 		)).To(Succeed())
 		Expect(test.ExpectNotFound(
-			types.NamespacedName{Name: publisherExtensionsConfigMapName, Namespace: cheCtx.CheCluster.Namespace},
+			types.NamespacedName{Name: extensionsConfigMapName, Namespace: cheCtx.CheCluster.Namespace},
 			&corev1.ConfigMap{},
 		)).To(Succeed())
 		Expect(test.ExpectNotFound(publishJobKey(cheCtx), &batchv1.Job{})).To(Succeed())

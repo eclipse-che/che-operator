@@ -15,7 +15,6 @@ package usernamespace
 import (
 	"context"
 
-	"github.com/eclipse-che/che-operator/pkg/common/chetypes"
 	"github.com/eclipse-che/che-operator/pkg/common/dwo"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/types"
@@ -77,8 +76,7 @@ func (r *CheUserNamespaceReconciler) watchRuleForDevWorkspacePod() handler.Event
 			currentDWONamespace := r.getDWONamespace()
 
 			// Find the new DWO namespace
-			cheCtx := &chetypes.CheContext{ClusterAPI: r.clusterAPI, Context: ctx}
-			newDWONamespace, err := dwo.GetOperatorNamespace(cheCtx)
+			newDWONamespace, err := dwo.GetOperatorNamespace(ctx, r.clusterAPI.ClientWrapper)
 			if err != nil {
 				logger.Error(err, "Failed to get DevWorkspaceOperator namespace")
 				return

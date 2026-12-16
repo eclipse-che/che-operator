@@ -30,8 +30,8 @@ import (
 	"k8s.io/utils/ptr"
 )
 
-func (r *OpenVSXServerReconciler) syncExtensionUpdaterCronJob(cheCtx *chetypes.CheContext) error {
-	cronJob, err := r.buildExtensionsUpdateCronJob(cheCtx)
+func (r *OpenVSXServerReconciler) syncExtensionsAutoUpdateCronJob(cheCtx *chetypes.CheContext) error {
+	cronJob, err := r.buildExtensionsAutoUpdateCronJob(cheCtx)
 	if err != nil {
 		return fmt.Errorf("failed to get extension update CronJob spec: %w", err)
 	}
@@ -39,7 +39,7 @@ func (r *OpenVSXServerReconciler) syncExtensionUpdaterCronJob(cheCtx *chetypes.C
 	return resources.CronJob.Sync(cheCtx, cronJob)
 }
 
-func (r *OpenVSXServerReconciler) buildExtensionsUpdateCronJob(cheCtx *chetypes.CheContext) (*batchv1.CronJob, error) {
+func (r *OpenVSXServerReconciler) buildExtensionsAutoUpdateCronJob(cheCtx *chetypes.CheContext) (*batchv1.CronJob, error) {
 	autoUpdate := cheCtx.CheCluster.Spec.Components.OpenVSXRegistry.ExtensionAutoUpdate
 
 	schedule := extensionAutoUpdaterSchedule
@@ -52,7 +52,7 @@ func (r *OpenVSXServerReconciler) buildExtensionsUpdateCronJob(cheCtx *chetypes.
 
 	labels := chelabels.GetStandardLabels(extensionAutoUpdaterComponentName)
 
-	env := r.collectExtensionUpdateEnvVar(cheCtx)
+	env := r.collectExtensionsAutoUpdateEnvVars(cheCtx)
 
 	cronJob := &batchv1.CronJob{
 		TypeMeta: metav1.TypeMeta{
@@ -109,7 +109,7 @@ func (r *OpenVSXServerReconciler) buildExtensionsUpdateCronJob(cheCtx *chetypes.
 							Volumes: []corev1.Volume{
 								{
 									Name:         "extensions",
-									VolumeSource: resources.VolumeSource.FromConfigMap(publisherExtensionsConfigMapName),
+									VolumeSource: resources.VolumeSource.FromConfigMap(extensionsConfigMapName),
 								},
 							},
 							RestartPolicy:                 corev1.RestartPolicyNever,
@@ -134,14 +134,14 @@ func (r *OpenVSXServerReconciler) buildExtensionsUpdateCronJob(cheCtx *chetypes.
 	return cronJob, nil
 }
 
-func (r *OpenVSXServerReconciler) collectExtensionUpdateEnvVar(cheCtx *chetypes.CheContext) []corev1.EnvVar {
+func (r *OpenVSXServerReconciler) collectExtensionsAutoUpdateEnvVars(cheCtx *chetypes.CheContext) []corev1.EnvVar {
 	autoUpdate := cheCtx.CheCluster.Spec.Components.OpenVSXRegistry.ExtensionAutoUpdate
 	credentialsSecret := openvsxcommon.GetCredentialsSecretName(cheCtx)
 
 	env := []corev1.EnvVar{
 		{
 			Name:  "OVSX_REGISTRY_URL",
-			Value: getOpenVSXServiceURL(cheCtx),
+			Value: getOpenVSXInternalURL(cheCtx),
 		},
 		{
 			Name:  "OVSX_FORWARDED_HOST",
