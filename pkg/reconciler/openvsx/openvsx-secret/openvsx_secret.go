@@ -92,11 +92,8 @@ func (r *OpenVSXSecretReconciler) deleteAll(cheCtx *chetypes.CheContext) error {
 		return err
 	}
 
-	// A credentials Secret provided by the user is not operator-managed and must be
-	// preserved: the operator-generated default Secret is cleaned up only when the
-	// referenced Secret is missing or was created by the operator itself.
-	if !exists || chelabels.IsOperatorManaged(secret.Labels, openvsxdatabase.ComponentName) {
-		return resources.Secret.Delete(cheCtx, openvsxcommon.DefaultCredentialsSecretName, cheCtx.CheCluster.Namespace)
+	if exists && chelabels.IsOperatorManaged(secret.Labels, openvsxdatabase.ComponentName) {
+		return resources.Secret.Delete(cheCtx, credentialsSecretName, cheCtx.CheCluster.Namespace)
 	}
 
 	return nil

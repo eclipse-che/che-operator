@@ -36,7 +36,7 @@ func NewDWOPod(namespace string, projectCloneImage string) *corev1.Pod {
 				{
 					Name: "devworkspace-controller",
 					Env: []corev1.EnvVar{
-						{Name: constants.DevWorkspaceProjectCloneImageEnvName, Value: projectCloneImage},
+						{Name: constants.DWOProjectCloneImageEnvName, Value: projectCloneImage},
 					},
 				},
 			},

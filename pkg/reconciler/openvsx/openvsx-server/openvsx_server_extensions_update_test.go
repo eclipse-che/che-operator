@@ -108,8 +108,7 @@ var _ = Describe("OpenVSXServerReconciler extension auto-update", func() {
 		buildCronJob := func(autoUpdate *chev2.ExtensionAutoUpdate) *batchv1.CronJob {
 			cheCtx.CheCluster.Spec.Components.OpenVSXRegistry.ExtensionAutoUpdate = autoUpdate
 
-			cronJob, err := reconciler.buildExtensionsAutoUpdateCronJob(cheCtx)
-			Expect(err).NotTo(HaveOccurred())
+			cronJob := reconciler.buildExtensionsAutoUpdateCronJob(cheCtx)
 			Expect(cronJob).NotTo(BeNil())
 
 			return cronJob
@@ -156,7 +155,7 @@ var _ = Describe("OpenVSXServerReconciler extension auto-update", func() {
 
 		It("should fall back to the default schedule", func() {
 			cronJob := buildCronJob(&chev2.ExtensionAutoUpdate{Enable: new(true)})
-			Expect(cronJob.Spec.Schedule).To(Equal(extensionAutoUpdaterSchedule))
+			Expect(cronJob.Spec.Schedule).To(Equal(defaultExtensionAutoUpdaterSchedule))
 		})
 
 		It("should not set VSCODE_ENGINE_VERSION when no engine version is configured", func() {

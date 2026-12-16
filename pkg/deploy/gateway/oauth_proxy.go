@@ -146,6 +146,8 @@ func skipAuthConfig(instance *chev2.CheCluster) string {
 		skipAuthPaths = append(skipAuthPaths, "^/"+constants.PluginRegistryName)
 	}
 	if instance.IsInternalOpenVSXRegistryEnabled() {
+		// Keep in sync with pathPrefix in pkg/reconciler/openvsx/openvsx-server
+		// util moved to a different package
 		skipAuthPaths = append(skipAuthPaths, "^/openvsx")
 	}
 	skipAuthPaths = append(skipAuthPaths, "^/$")

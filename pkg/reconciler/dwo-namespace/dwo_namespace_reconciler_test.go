@@ -28,7 +28,7 @@ import (
 var _ = Describe("DevWorkspaceNamespaceReconciler", func() {
 	var (
 		cheCtx     *chetypes.CheContext
-		reconciler *DevWorkspaceNamespaceReconciler
+		reconciler *DWONamespaceReconciler
 	)
 
 	BeforeEach(func() {
@@ -42,6 +42,7 @@ var _ = Describe("DevWorkspaceNamespaceReconciler", func() {
 			cheCtx = test.NewCheContextBuilder().
 				WithObjects(newDWOPod("dwo", "devworkspace-controller")).
 				Build()
+			cheCtx.DWONamespace = ""
 
 			Expect(test.ReconcileTwice(cheCtx, reconciler.Reconcile)).To(Succeed())
 			Expect(cheCtx.DWONamespace).To(Equal("devworkspace-controller"))
@@ -54,6 +55,7 @@ var _ = Describe("DevWorkspaceNamespaceReconciler", func() {
 					newDWOPod("dwo-b", "devworkspace-controller"),
 				).
 				Build()
+			cheCtx.DWONamespace = ""
 
 			Expect(test.ReconcileTwice(cheCtx, reconciler.Reconcile)).To(Succeed())
 			Expect(cheCtx.DWONamespace).To(Equal("devworkspace-controller"))

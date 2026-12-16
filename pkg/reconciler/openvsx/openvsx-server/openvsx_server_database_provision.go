@@ -13,6 +13,7 @@
 package openvsxserver
 
 import (
+	"fmt"
 	"time"
 
 	"github.com/eclipse-che/che-operator/pkg/common/cheerrors"
@@ -91,7 +92,11 @@ func (r *OpenVSXServerReconciler) syncDatabaseProvisionJob(cheCtx *chetypes.CheC
 			return err
 		}
 
-		return cheerrors.NewNotReadyError(job, 10*time.Second)
+		return &cheerrors.RetryError{
+			Err:          fmt.Errorf("job %s/%s failed: %s", job.Namespace, job.Name, resources.Job.GetFailureReason(job)),
+			Message:      "failed to provision OpenVSX database, recreating the Job",
+			RequeueAfter: 5 * time.Second,
+		}
 	}
 
 	job = r.buildDatabaseProvisionJob(cheCtx)

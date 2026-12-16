@@ -50,6 +50,7 @@ func (h *cronJobHandler) Sync(cheCtx *chetypes.CheContext, job *batchv1.CronJob)
 		h.diff,
 		h.suppressDiff,
 		h.allowForceRecreate,
+		client.PropagationPolicy(metav1.DeletePropagationBackground),
 	)
 }
 

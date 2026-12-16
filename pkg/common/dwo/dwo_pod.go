@@ -26,7 +26,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
-func GetPods(ctx context.Context, clientWrapper clientwrapper.ClientWrapper, namespace string) ([]corev1.Pod, error) {
+func GetOperatorPods(ctx context.Context, clientWrapper clientwrapper.ClientWrapper, namespace string) ([]corev1.Pod, error) {
 	items, err := clientWrapper.List(
 		ctx,
 		&corev1.PodList{},

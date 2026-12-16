@@ -30,7 +30,7 @@ func GetOperatorLabels() map[string]string {
 }
 
 func GetOperatorNamespace(ctx context.Context, clientWrapper clientwrapper.ClientWrapper) (string, error) {
-	pods, err := GetPods(ctx, clientWrapper, "")
+	pods, err := GetOperatorPods(ctx, clientWrapper, "")
 	if err != nil {
 		return "", err
 	}
@@ -51,12 +51,16 @@ func GetOperatorNamespace(ctx context.Context, clientWrapper clientwrapper.Clien
 // DevWorkspace Operator adds to workspace pods. Unless overridden in the CheCluster, the image
 // is read from the running DevWorkspace Operator. Returns an empty string if it is not found.
 func GetProjectCloneImage(cheCtx *chetypes.CheContext) (string, error) {
+	if cheCtx.DWONamespace == "" {
+		return "", nil
+	}
+
 	projectCloneContainer := cheCtx.CheCluster.Spec.DevEnvironments.ProjectCloneContainer
 	if projectCloneContainer != nil && projectCloneContainer.Image != "" {
 		return projectCloneContainer.Image, nil
 	}
 
-	pods, err := GetPods(cheCtx.Context, cheCtx.ClusterAPI.ClientWrapper, cheCtx.DWONamespace)
+	pods, err := GetOperatorPods(cheCtx.Context, cheCtx.ClusterAPI.ClientWrapper, cheCtx.DWONamespace)
 	if err != nil {
 		return "", err
 	}
@@ -80,7 +84,7 @@ func GetProjectCloneImage(cheCtx *chetypes.CheContext) (string, error) {
 
 	for _, container := range newestPod.Spec.Containers {
 		for _, env := range container.Env {
-			if env.Name == constants.DevWorkspaceProjectCloneImageEnvName && env.Value != "" {
+			if env.Name == constants.DWOProjectCloneImageEnvName && env.Value != "" {
 				return env.Value, nil
 			}
 		}

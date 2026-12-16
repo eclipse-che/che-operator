@@ -18,8 +18,8 @@ import (
 )
 
 // DefaultCredentialsSecretName is the name of the operator-generated credentials Secret.
-// It is created regardless of a custom CredentialsSecretName: a custom name means the
-// user provides the Secret themselves, so the operator never generates one under it.
+// The operator always generates the Secret under this name. When CredentialsSecretName is set,
+// workloads read the user-provided Secret instead and this one is left unused..
 const DefaultCredentialsSecretName = "openvsx-credentials"
 
 func GetCredentialsSecretName(cheCtx *chetypes.CheContext) string {

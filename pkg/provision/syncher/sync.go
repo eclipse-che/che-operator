@@ -55,7 +55,8 @@ func SyncObject(
 	obj client.Object,
 	diff cmp.Options,
 	suppressDiff bool,
-	allowForceRecreate bool) error {
+	allowForceRecreate bool,
+	deleteOpts ...client.DeleteOption) error {
 
 	cw := getClientWrapper(cheCtx, obj)
 
@@ -88,7 +89,7 @@ func SyncObject(
 				preserveFinalizers,
 			),
 		},
-		DeleteOpts: []client.DeleteOption{client.PropagationPolicy(metav1.DeletePropagationBackground)},
+		DeleteOpts: deleteOpts,
 	}
 
 	if err := cw.Sync(cheCtx.Context, obj, opts); err != nil {
@@ -191,19 +192,12 @@ func GetObject(
 
 // List fetches all objects of the given list type into list, scoped by
 // the provided list options (namespace, label selector, etc.).
-//
-// The client is selected from the label selector: the cached ClientWrapper is
-// used only when the selector requires the `app.kubernetes.io/part-of: che.eclipse.org`
-// label; otherwise the non-caching client is used
 func List(
 	cheCtx *chetypes.CheContext,
 	list client.ObjectList,
 	opts ...client.ListOption,
 ) error {
-	cw := cheCtx.ClusterAPI.NonCachingClientWrapper
-	if hasEclipseCheSelector(opts...) {
-		cw = cheCtx.ClusterAPI.ClientWrapper
-	}
+	cw := cheCtx.ClusterAPI.ClientWrapper
 
 	if _, err := cw.List(cheCtx.Context, list, opts...); err != nil {
 		return fmt.Errorf("failed to list %s: %w", clientwrapper.GetObjectType(list), err)
@@ -379,20 +373,6 @@ func isRootMetadata(p cmp.Path) bool {
 	}
 
 	return true
-}
-
-// hasEclipseCheSelector reports whether the list options carry a label selector
-// that requires the `app.kubernetes.io/part-of: che.eclipse.org` label.
-func hasEclipseCheSelector(opts ...client.ListOption) bool {
-	listOptions := &client.ListOptions{}
-	listOptions.ApplyOptions(opts)
-
-	if listOptions.LabelSelector == nil {
-		return false
-	}
-
-	value, matches := listOptions.LabelSelector.RequiresExactMatch(constants.KubernetesPartOfLabelKey)
-	return matches && value == constants.CheEclipseOrg
 }
 
 // isFieldImmutableError reports whether the API server rejected an update because it

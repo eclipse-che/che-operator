@@ -55,6 +55,14 @@ func (h *jobHandler) Sync(cheCtx *chetypes.CheContext, job *batchv1.Job) error {
 		h.diff,
 		h.suppressDiff,
 		h.allowForceRecreate,
+		client.PropagationPolicy(metav1.DeletePropagationBackground),
+	)
+}
+
+func (h *jobHandler) Create(cheCtx *chetypes.CheContext, job *batchv1.Job) error {
+	return syncher.Create(
+		cheCtx,
+		job,
 	)
 }
 

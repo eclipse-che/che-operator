@@ -13,6 +13,7 @@
 package dwonamespace
 
 import (
+	"errors"
 	"fmt"
 	"time"
 
@@ -23,16 +24,16 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 )
 
-type DevWorkspaceNamespaceReconciler struct {
+type DWONamespaceReconciler struct {
 	reconciler.Reconcilable
 }
 
-func NewReconciler() *DevWorkspaceNamespaceReconciler {
-	return &DevWorkspaceNamespaceReconciler{}
+func NewReconciler() *DWONamespaceReconciler {
+	return &DWONamespaceReconciler{}
 }
 
-func (c *DevWorkspaceNamespaceReconciler) Reconcile(cheCtx *chetypes.CheContext) (reconcile.Result, bool, error) {
-	if err := c.discover(cheCtx); err != nil {
+func (c *DWONamespaceReconciler) Reconcile(cheCtx *chetypes.CheContext) (reconcile.Result, bool, error) {
+	if err := c.discoverOperatorNamespace(cheCtx); err != nil {
 		return reconcile.Result{},
 			false,
 			fmt.Errorf("failed to reconcile DevWorkspaceOperator namespace: %w", err)
@@ -41,11 +42,11 @@ func (c *DevWorkspaceNamespaceReconciler) Reconcile(cheCtx *chetypes.CheContext)
 	return reconcile.Result{}, true, nil
 }
 
-func (c *DevWorkspaceNamespaceReconciler) Finalize(_ *chetypes.CheContext) error {
+func (c *DWONamespaceReconciler) Finalize(_ *chetypes.CheContext) error {
 	return nil
 }
 
-func (c *DevWorkspaceNamespaceReconciler) discover(cheCtx *chetypes.CheContext) error {
+func (c *DWONamespaceReconciler) discoverOperatorNamespace(cheCtx *chetypes.CheContext) error {
 	namespace, err := dwo.GetOperatorNamespace(cheCtx.Context, cheCtx.ClusterAPI.ClientWrapper)
 	if err != nil {
 		return err
@@ -53,7 +54,7 @@ func (c *DevWorkspaceNamespaceReconciler) discover(cheCtx *chetypes.CheContext) 
 
 	if namespace == "" {
 		return &cheerrors.RetryError{
-			Err:          fmt.Errorf("DevWorkspaceOperator not found"),
+			Err:          errors.New("DevWorkspace Operator pods not found"),
 			Message:      "DevWorkspace Operator is not installed yet, waiting for it to be installed",
 			RequeueAfter: 10 * time.Second,
 		}

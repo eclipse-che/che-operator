@@ -13,7 +13,6 @@
 package openvsxserver
 
 import (
-	"fmt"
 	"strings"
 
 	"github.com/eclipse-che/che-operator/pkg/common/chelabels"
@@ -31,18 +30,15 @@ import (
 )
 
 func (r *OpenVSXServerReconciler) syncExtensionsAutoUpdateCronJob(cheCtx *chetypes.CheContext) error {
-	cronJob, err := r.buildExtensionsAutoUpdateCronJob(cheCtx)
-	if err != nil {
-		return fmt.Errorf("failed to get extension update CronJob spec: %w", err)
-	}
+	cronJob := r.buildExtensionsAutoUpdateCronJob(cheCtx)
 
 	return resources.CronJob.Sync(cheCtx, cronJob)
 }
 
-func (r *OpenVSXServerReconciler) buildExtensionsAutoUpdateCronJob(cheCtx *chetypes.CheContext) (*batchv1.CronJob, error) {
+func (r *OpenVSXServerReconciler) buildExtensionsAutoUpdateCronJob(cheCtx *chetypes.CheContext) *batchv1.CronJob {
 	autoUpdate := cheCtx.CheCluster.Spec.Components.OpenVSXRegistry.ExtensionAutoUpdate
 
-	schedule := extensionAutoUpdaterSchedule
+	schedule := defaultExtensionAutoUpdaterSchedule
 	if autoUpdate.Schedule != nil && *autoUpdate.Schedule != "" {
 		schedule = *autoUpdate.Schedule
 	}
@@ -131,7 +127,7 @@ func (r *OpenVSXServerReconciler) buildExtensionsAutoUpdateCronJob(cheCtx *chety
 		constants.DefaultSecurityContextFsGroup,
 	)
 
-	return cronJob, nil
+	return cronJob
 }
 
 func (r *OpenVSXServerReconciler) collectExtensionsAutoUpdateEnvVars(cheCtx *chetypes.CheContext) []corev1.EnvVar {

@@ -51,8 +51,8 @@ const (
 	extensionsPublisherComponentName = "openvsx-server-publisher"
 	extensionsConfigMapName          = "openvsx-server-extensions"
 
-	extensionAutoUpdaterComponentName = "openvsx-server-extensions-update"
-	extensionAutoUpdaterSchedule      = "0 0 * * 0"
+	extensionAutoUpdaterComponentName   = "openvsx-server-extensions-update"
+	defaultExtensionAutoUpdaterSchedule = "0 0 * * 0"
 
 	databaseProvisionerComponentName = "openvsx-database-provision"
 )
@@ -278,7 +278,7 @@ func (r *OpenVSXServerReconciler) syncService(cheCtx *chetypes.CheContext) error
 
 func (r *OpenVSXServerReconciler) syncGatewayConfig(cheCtx *chetypes.CheContext) error {
 	rule := fmt.Sprintf("PathPrefix(`%s`)", "/"+pathPrefix)
-	serviceAddr := fmt.Sprintf("http://%s:8080", serverComponentName)
+	serviceAddr := fmt.Sprintf("http://%s:%d", serverComponentName, servicePort)
 
 	cfg := gateway.CreateCommonTraefikConfig(serverComponentName, rule, 10, serviceAddr, []string{})
 
