@@ -74,6 +74,7 @@ var _ = Describe("DWONamespaceReconciler", func() {
 			Expect(errors.As(err, &notReadyErr)).To(BeTrue())
 			Expect(notReadyErr.RequeueAfter).NotTo(BeZero())
 			Expect(notReadyErr.Message).NotTo(BeEmpty())
+			Expect(cheCtx.DWONamespace).To(BeEmpty())
 		})
 
 		It("should fail when operator pods are found across different namespaces", func() {
@@ -89,6 +90,7 @@ var _ = Describe("DWONamespaceReconciler", func() {
 			Expect(result).To(Equal(reconcile.Result{}))
 			Expect(done).To(BeFalse())
 			Expect(err).To(MatchError(ContainSubstring("multiple DevWorkspace Operator Pods were found across different namespaces")))
+			Expect(cheCtx.DWONamespace).To(BeEmpty())
 		})
 	})
 })
