@@ -846,8 +846,9 @@ type Auth struct {
 	// For OpenShift with built-in OAuth, this field is not used, as OpenShift provides its own OAuth server.
 	// +optional
 	IdentityProviderURL string `json:"identityProviderURL,omitempty"`
-	// Defined the OIDC client id.
-	// For OpenShift with built-in OAuth, this is the name of the `OAuthClient` resource used to set up identity federation.
+	// Defines the OIDC client id registered in the Identity Provider.
+	// For OpenShift with built-in OAuth, this is the name of the `OAuthClient` resource used to set up
+	// identity federation. The `OAuthClient` must have a `app.kubernetes.io/part-of=che.eclipse.org` label.
 	// +optional
 	OAuthClientName string `json:"oAuthClientName,omitempty"`
 	// For OIDC, this is the client secret issued by the Identity Provider for the configured OIDC client.
