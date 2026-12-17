@@ -30,7 +30,7 @@ func TestCookieExpireForOpenShiftOauthProxyConfig(t *testing.T) {
 	test.StartOn(infrastructure.OpenShiftV4)
 
 	cheCtx := test.NewCheContextBuilder().WithCheCluster(&chev2.CheCluster{
-		ObjectMeta: metav1.ObjectMeta{Name: "eclipse-che"},
+		ObjectMeta: metav1.ObjectMeta{Name: "eclipse-che", Namespace: "eclipse-che"},
 		Spec: chev2.CheClusterSpec{
 			Networking: chev2.CheClusterSpecNetworking{
 				Auth: chev2.Auth{
@@ -41,9 +41,11 @@ func TestCookieExpireForOpenShiftOauthProxyConfig(t *testing.T) {
 					},
 				},
 			}},
-	}).Build()
+	}).WithObjects(newTestOAuthClient()).Build()
 
-	config := openshiftOauthProxyConfig(cheCtx, "")
+	config, err := openshiftOauthProxyConfig(cheCtx, "")
+	assert.NoError(t, err)
+
 	assert.Contains(t, config, "cookie_expire = \"1h1m5s\"")
 }
 
@@ -51,7 +53,7 @@ func TestCookieExpireKubernetesOauthProxyConfig(t *testing.T) {
 	test.StartOn(infrastructure.Kubernetes)
 
 	cheCtx := test.NewCheContextBuilder().WithCheCluster(&chev2.CheCluster{
-		ObjectMeta: metav1.ObjectMeta{Name: "eclipse-che"},
+		ObjectMeta: metav1.ObjectMeta{Name: "eclipse-che", Namespace: "eclipse-che"},
 		Spec: chev2.CheClusterSpec{
 			Networking: chev2.CheClusterSpecNetworking{
 				Auth: chev2.Auth{
@@ -73,7 +75,7 @@ func TestKubernetesOauthProxyConfig(t *testing.T) {
 
 	cheCtx := test.NewCheContextBuilder().WithCheCluster(
 		&chev2.CheCluster{
-			ObjectMeta: metav1.ObjectMeta{Name: "eclipse-che"},
+			ObjectMeta: metav1.ObjectMeta{Name: "eclipse-che", Namespace: "eclipse-che"},
 			Spec: chev2.CheClusterSpec{
 				Networking: chev2.CheClusterSpecNetworking{
 					Auth: chev2.Auth{
@@ -98,7 +100,7 @@ func TestScopeDefinedForKubernetesOauthProxyConfig(t *testing.T) {
 
 	cheCtx := test.NewCheContextBuilder().WithCheCluster(
 		&chev2.CheCluster{
-			ObjectMeta: metav1.ObjectMeta{Name: "eclipse-che"},
+			ObjectMeta: metav1.ObjectMeta{Name: "eclipse-che", Namespace: "eclipse-che"},
 			Spec: chev2.CheClusterSpec{
 				Networking: chev2.CheClusterSpecNetworking{
 					Auth: chev2.Auth{
@@ -119,7 +121,7 @@ func TestAccessTokenDefinedForKubernetesOauthProxyConfig(t *testing.T) {
 
 	cheCtx := test.NewCheContextBuilder().WithCheCluster(
 		&chev2.CheCluster{
-			ObjectMeta: metav1.ObjectMeta{Name: "eclipse-che"},
+			ObjectMeta: metav1.ObjectMeta{Name: "eclipse-che", Namespace: "eclipse-che"},
 			Spec: chev2.CheClusterSpec{
 				Networking: chev2.CheClusterSpecNetworking{
 					Auth: chev2.Auth{

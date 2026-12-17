@@ -32,7 +32,7 @@ import (
 	editorsdefinitions "github.com/eclipse-che/che-operator/pkg/reconciler/editors-definitions"
 	"github.com/eclipse-che/che-operator/pkg/reconciler/labelbackfill"
 	"github.com/eclipse-che/che-operator/pkg/reconciler/networkpolicy"
-	identityprovider "github.com/eclipse-che/che-operator/pkg/reconciler/oauthclient"
+	"github.com/eclipse-che/che-operator/pkg/reconciler/oauthclient"
 	pluginregistry "github.com/eclipse-che/che-operator/pkg/reconciler/plugin-registry"
 	"github.com/eclipse-che/che-operator/pkg/reconciler/proxyconfig"
 	"github.com/eclipse-che/che-operator/pkg/reconciler/selfsignedcert"
@@ -63,6 +63,7 @@ import (
 	"github.com/go-logr/logr"
 	configv1 "github.com/openshift/api/config/v1"
 	consolev1 "github.com/openshift/api/console/v1"
+	oauthv1 "github.com/openshift/api/oauth/v1"
 	routev1 "github.com/openshift/api/route/v1"
 	appsv1 "k8s.io/api/apps/v1"
 	batchv1 "k8s.io/api/batch/v1"
@@ -109,7 +110,7 @@ func NewReconciler(namespace string) *CheClusterReconciler {
 	reconcilerManager.AddReconciler(&networkpolicy.NetworkPoliciesReconciler{})
 	reconcilerManager.AddReconciler(server.NewBaseDomainReconciler())
 	if infrastructure.IsOpenShiftOAuthEnabled() {
-		reconcilerManager.AddReconciler(identityprovider.NewReconciler())
+		reconcilerManager.AddReconciler(oauthclient.NewReconciler())
 	}
 	reconcilerManager.AddReconciler(pluginregistry.NewReconciler())
 	reconcilerManager.AddReconciler(openvsx.NewOpenVSXSecretReconciler())
@@ -248,6 +249,13 @@ func (r *CheClusterReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		)
 	} else {
 		bld.Owns(&networking.Ingress{})
+	}
+
+	if infrastructure.IsOpenShiftOAuthEnabled() {
+		bld.Watches(&oauthv1.OAuthClient{},
+			handler.EnqueueRequestsFromMapFunc(toOperatorManagedClusterObjRequestMapper),
+			builder.WithPredicates(operatorManagedClusterObjPredicates),
+		)
 	}
 
 	if infrastructure.IsConsoleLinkEnabled() {

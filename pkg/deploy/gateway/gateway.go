@@ -131,8 +131,11 @@ func syncAll(
 		return false, err
 	}
 
-	oauthProxyConfig := getGatewayOauthProxyConfigSpec(cheCtx, string(oauthSecret.Data["cookie_secret"]))
-	if err := syncGatewayObject(cheCtx, &oauthProxyConfig, configMapDiffOpts); err != nil {
+	oauthProxyConfig, err := getGatewayOauthProxyConfigSpec(cheCtx, string(oauthSecret.Data["cookie_secret"]))
+	if err != nil {
+		return false, err
+	}
+	if err := syncGatewayObject(cheCtx, oauthProxyConfig, configMapDiffOpts); err != nil {
 		return false, err
 	}
 

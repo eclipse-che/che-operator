@@ -72,13 +72,16 @@ func (r *OAuthClientReconciler) syncAll(cheCtx *chetypes.CheContext) error {
 	}
 
 	actual := &oauth.OAuthClient{}
-	if _, err := resources.OAuthClient.Get(cheCtx, name, actual); err != nil {
+	exists, err := resources.OAuthClient.Get(cheCtx, name, actual)
+	if err != nil {
 		return err
 	}
-	oauthClient.Secret = utils.ValueOrDef(
-		string(cheCtx.Authentication.ClientSecret),
-		utils.ValueOrDef(actual.Secret, utils.RandomString(16)),
-	)
+
+	if exists {
+		oauthClient.Secret = utils.ValueOrDef(string(cheCtx.Authentication.ClientSecret), actual.Secret)
+	} else {
+		oauthClient.Secret = utils.ValueOrDef(string(cheCtx.Authentication.ClientSecret), utils.RandomString(16))
+	}
 
 	return resources.OAuthClient.Sync(cheCtx, oauthClient)
 }

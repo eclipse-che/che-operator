@@ -15,7 +15,9 @@ package gateway
 import (
 	"fmt"
 	"strings"
+	"time"
 
+	"github.com/eclipse-che/che-operator/pkg/common/cheerrors"
 	"github.com/eclipse-che/che-operator/pkg/common/infrastructure"
 	"github.com/eclipse-che/che-operator/pkg/reconciler/oauthclient"
 	oauth "github.com/openshift/api/oauth/v1"
@@ -38,14 +40,20 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 )
 
-func getGatewayOauthProxyConfigSpec(cheCtx *chetypes.CheContext, cookieSecret string) corev1.ConfigMap {
+func getGatewayOauthProxyConfigSpec(cheCtx *chetypes.CheContext, cookieSecret string) (*corev1.ConfigMap, error) {
 	var config string
+	var err error
+
 	if infrastructure.IsOpenShiftOAuthEnabled() {
-		config = openshiftOauthProxyConfig(cheCtx, cookieSecret)
+		config, err = openshiftOauthProxyConfig(cheCtx, cookieSecret)
+		if err != nil {
+			return nil, err
+		}
 	} else {
 		config = kubernetesOauthProxyConfig(cheCtx, cookieSecret)
 	}
-	return corev1.ConfigMap{
+
+	return &corev1.ConfigMap{
 		TypeMeta: metav1.TypeMeta{
 			APIVersion: corev1.SchemeGroupVersion.String(),
 			Kind:       "ConfigMap",
@@ -58,23 +66,26 @@ func getGatewayOauthProxyConfigSpec(cheCtx *chetypes.CheContext, cookieSecret st
 		Data: map[string]string{
 			"oauth-proxy.cfg": config,
 		},
-	}
+	}, nil
 }
 
-func openshiftOauthProxyConfig(cheCtx *chetypes.CheContext, cookieSecret string) string {
-	oauthSecret := ""
-	oauthClientName := ""
+func openshiftOauthProxyConfig(cheCtx *chetypes.CheContext, cookieSecret string) (string, error) {
+	name := oauthclient.GetOAuthClientName(cheCtx)
 
 	oauthClient := &oauth.OAuthClient{}
-	found, err := resources.OAuthClient.Get(cheCtx, oauthclient.GetOAuthClientName(cheCtx), oauthClient)
+	found, err := resources.OAuthClient.Get(cheCtx, name, oauthClient)
 	if err != nil {
-		logrus.Errorf("failed to get OAuthClient: %v", err)
+		return "", err
 	} else if !found {
-		logrus.Error("oauth client not found")
-	} else {
-		oauthSecret = oauthClient.Secret
-		oauthClientName = oauthClient.Name
+		return "", &cheerrors.NotReadyError{
+			Message:      fmt.Sprintf("OAuthClient %s not ready", name),
+			RequeueAfter: 5 * time.Second,
+		}
 	}
+
+	oauthSecret := oauthClient.Secret
+	oauthClientName := oauthClient.Name
+
 	return fmt.Sprintf(`
 http_address = ":%d"
 https_address = ""
@@ -102,7 +113,7 @@ skip_provider_button = false
 		GatewayServiceName,
 		cookieSecret,
 		cookieExpireAsString(cheCtx.CheCluster),
-		skipAuthConfig(cheCtx.CheCluster))
+		skipAuthConfig(cheCtx.CheCluster)), nil
 }
 
 func kubernetesOauthProxyConfig(cheCtx *chetypes.CheContext, cookieSecret string) string {

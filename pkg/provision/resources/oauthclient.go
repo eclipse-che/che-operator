@@ -22,7 +22,7 @@ import (
 
 var OAuthClient = &oAuthClientHandler{
 	suppressDiff:       true,
-	allowForceRecreate: true,
+	allowForceRecreate: false,
 	diff: cmp.Options{
 		cmpopts.IgnoreFields(oauth.OAuthClient{}, "TypeMeta"),
 	},
