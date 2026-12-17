@@ -13,6 +13,7 @@
 package dwonamespace
 
 import (
+	"errors"
 	"fmt"
 	"time"
 
@@ -48,11 +49,14 @@ func (c *DWONamespaceReconciler) Finalize(_ *chetypes.CheContext) error {
 func (c *DWONamespaceReconciler) discoverOperatorNamespace(cheCtx *chetypes.CheContext) error {
 	namespace, err := dwo.GetOperatorNamespace(cheCtx.Context, cheCtx.ClusterAPI.ClientWrapper)
 	if err != nil {
-		return &cheerrors.RetryError{
-			Message:      "Failed to discover DevWorkspace Operator namespace",
-			Err:          err,
-			RequeueAfter: 30 * time.Second,
+		if errors.Is(err, dwo.ErrMultipleOperatorNamespaces) {
+			return &cheerrors.RetryError{
+				Err:          err,
+				RequeueAfter: 30 * time.Second,
+			}
 		}
+
+		return err
 	}
 
 	if namespace == "" {

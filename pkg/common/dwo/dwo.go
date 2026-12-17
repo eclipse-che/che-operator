@@ -15,12 +15,17 @@ package dwo
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/eclipse-che/che-operator/pkg/common/chetypes"
 	"github.com/eclipse-che/che-operator/pkg/common/constants"
 	"github.com/eclipse-che/che-operator/pkg/provision/clientwrapper"
 	corev1 "k8s.io/api/core/v1"
 )
+
+// ErrMultipleOperatorNamespaces is returned when DevWorkspace Operator Pods are found
+// running in more than one namespace, which indicates an invalid deployment.
+var ErrMultipleOperatorNamespaces = errors.New("multiple DevWorkspace Operator Pods were found across different namespaces")
 
 func GetOperatorLabels() map[string]string {
 	return map[string]string{
@@ -39,7 +44,7 @@ func GetOperatorNamespace(ctx context.Context, clientWrapper clientwrapper.Clien
 
 	for _, pod := range pods {
 		if namespace != "" && namespace != pod.Namespace {
-			return "", errors.New("multiple DevWorkspace Operator Pods were found across different namespaces")
+			return "", fmt.Errorf("%w: %s, %s", ErrMultipleOperatorNamespaces, namespace, pod.Namespace)
 		}
 		namespace = pod.Namespace
 	}
