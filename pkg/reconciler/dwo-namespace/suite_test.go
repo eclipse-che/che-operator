@@ -21,5 +21,5 @@ import (
 
 func TestDevWorkspaceNamespaceReconciler(t *testing.T) {
 	RegisterFailHandler(Fail)
-	RunSpecs(t, "DevWorkspace Namespace Reconciler Suite")
+	RunSpecs(t, "DWO Namespace Reconciler Suite")
 }

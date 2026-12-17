@@ -342,9 +342,6 @@ func (r *CheClusterReconciler) Reconcile(ctx context.Context, req ctrl.Request) 
 			r.Log.Info(notReadyErr.Message)
 
 			// A resource being not ready is not a failure but a normal part of provisioning.
-			// Error message or reason are not set
-
-			// Clear previous error.
 			cheCtx.CheCluster.Status.Reason = ""
 			cheCtx.CheCluster.Status.Message = notReadyErr.Message
 

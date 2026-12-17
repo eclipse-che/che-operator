@@ -73,6 +73,7 @@ var _ = Describe("DWONamespaceReconciler", func() {
 			var notReadyErr *cheerrors.NotReadyError
 			Expect(errors.As(err, &notReadyErr)).To(BeTrue())
 			Expect(notReadyErr.RequeueAfter).NotTo(BeZero())
+			Expect(notReadyErr.Message).NotTo(BeEmpty())
 		})
 
 		It("should fail when operator pods are found across different namespaces", func() {
