@@ -17,7 +17,8 @@ import (
 	"strings"
 
 	"github.com/eclipse-che/che-operator/pkg/common/infrastructure"
-	identityprovider "github.com/eclipse-che/che-operator/pkg/deploy/identity-provider"
+	"github.com/eclipse-che/che-operator/pkg/reconciler/oauthclient"
+	oauth "github.com/openshift/api/oauth/v1"
 	"github.com/sirupsen/logrus"
 	"k8s.io/apimachinery/pkg/util/intstr"
 
@@ -64,8 +65,11 @@ func openshiftOauthProxyConfig(cheCtx *chetypes.CheContext, cookieSecret string)
 	oauthSecret := ""
 	oauthClientName := ""
 
-	oauthClient, _ := identityprovider.GetOAuthClient(cheCtx)
-	if oauthClient == nil {
+	oauthClient := &oauth.OAuthClient{}
+	found, err := resources.OAuthClient.Get(cheCtx, oauthclient.GetOAuthClientName(cheCtx), oauthClient)
+	if err != nil {
+		logrus.Errorf("failed to get OAuthClient: %v", err)
+	} else if !found {
 		logrus.Error("oauth client not found")
 	} else {
 		oauthSecret = oauthClient.Secret
