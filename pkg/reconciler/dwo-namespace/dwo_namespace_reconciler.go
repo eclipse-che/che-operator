@@ -52,7 +52,7 @@ func (c *DWONamespaceReconciler) discoverOperatorNamespace(cheCtx *chetypes.CheC
 		if errors.Is(err, dwo.ErrMultipleOperatorNamespaces) {
 			return &cheerrors.RetryError{
 				Err:          err,
-				Message:      "Failed to determine the DevWorkspace Operator namespace",
+				Message:      "failed to determine the DevWorkspace Operator namespace",
 				RequeueAfter: 30 * time.Second,
 			}
 		}
