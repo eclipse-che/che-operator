@@ -41,7 +41,6 @@ var (
 	defaultConsoleLinkSection                               string
 	defaultsConsoleLinkImage                                string
 	defaultDevEnvironmentsDefaultEditor                     string
-	defaultDevEnvironmentsDefaultComponents                 string
 	defaultDevEnvironmentsDisableContainerBuildCapabilities string
 	defaultDevEnvironmentsContainerSecurityContext          string
 	defaultPluginRegistryOpenVSXURL                         string
@@ -49,7 +48,6 @@ var (
 	defaultOpenVSXDatabaseImage                             string
 	defaultOpenVSXRegistryEnabled                           string
 	defaultDashboardHeaderMessageText                       string
-	defaultDevfileRegistryExternalDevfileRegistries         string
 	defaultDisableSecureEndpoints                           string
 
 	initialized = false
@@ -67,13 +65,11 @@ func Initialize() {
 
 	defaultDevEnvironmentsDisableContainerBuildCapabilities = ensureEnv("CHE_DEFAULT_SPEC_DEVENVIRONMENTS_DISABLECONTAINERBUILDCAPABILITIES")
 	defaultDevEnvironmentsContainerSecurityContext = ensureEnv(("CHE_DEFAULT_SPEC_DEVENVIRONMENTS_CONTAINERSECURITYCONTEXT"))
-	defaultDevEnvironmentsDefaultComponents = ensureEnv("CHE_DEFAULT_SPEC_DEVENVIRONMENTS_DEFAULTCOMPONENTS")
 
 	// can be empty
 	defaultDevEnvironmentsDefaultEditor = os.Getenv("CHE_DEFAULT_SPEC_DEVENVIRONMENTS_DEFAULTEDITOR")
 	defaultPluginRegistryOpenVSXURL = os.Getenv("CHE_DEFAULT_SPEC_COMPONENTS_PLUGINREGISTRY_OPENVSXURL")
 	defaultDashboardHeaderMessageText = os.Getenv("CHE_DEFAULT_SPEC_COMPONENTS_DASHBOARD_HEADERMESSAGE_TEXT")
-	defaultDevfileRegistryExternalDevfileRegistries = os.Getenv("CHE_DEFAULT_SPEC_COMPONENTS_DEVFILEREGISTRY_EXTERNAL_DEVFILE_REGISTRIES")
 	defaultDisableSecureEndpoints = os.Getenv("CHE_OPERATOR_DISABLE_SECURE_ENDPOINTS")
 
 	defaultCheServerImage = ensureEnv(utils.GetArchitectureDependentEnvName("RELATED_IMAGE_che_server"))
@@ -208,11 +204,6 @@ func GetConsoleLinkImage() string {
 	return defaultsConsoleLinkImage
 }
 
-func GetDevfileRegistryExternalDevfileRegistries() string {
-	checkInitialized()
-	return defaultDevfileRegistryExternalDevfileRegistries
-}
-
 func GetPluginRegistryOpenVSXURL() string {
 	checkInitialized()
 	return defaultPluginRegistryOpenVSXURL
@@ -226,11 +217,6 @@ func GetDashboardHeaderMessageText() string {
 func GetDevEnvironmentsDefaultEditor() string {
 	checkInitialized()
 	return defaultDevEnvironmentsDefaultEditor
-}
-
-func GetDevEnvironmentsDefaultComponents() string {
-	checkInitialized()
-	return defaultDevEnvironmentsDefaultComponents
 }
 
 func GetDevEnvironmentsContainerSecurityContext() string {
