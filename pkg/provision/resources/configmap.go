@@ -49,6 +49,13 @@ func (h *configMapHandler) Sync(cheCtx *chetypes.CheContext, cm *corev1.ConfigMa
 	)
 }
 
+func (h *configMapHandler) Create(cheCtx *chetypes.CheContext, cm *corev1.ConfigMap) error {
+	return syncher.Create(
+		cheCtx,
+		cm,
+	)
+}
+
 func (h *configMapHandler) Get(cheCtx *chetypes.CheContext, name string, namespace string, cm *corev1.ConfigMap) (bool, error) {
 	return syncher.GetObject(
 		cheCtx,

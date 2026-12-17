@@ -15,7 +15,6 @@ package che
 import (
 	"context"
 	"errors"
-	"fmt"
 	"time"
 
 	"github.com/eclipse-che/che-operator/pkg/common/cheerrors"
@@ -30,9 +29,13 @@ import (
 	"github.com/eclipse-che/che-operator/pkg/reconciler/consolelink"
 	containercapabilities "github.com/eclipse-che/che-operator/pkg/reconciler/container-capabilities"
 	"github.com/eclipse-che/che-operator/pkg/reconciler/dashboard"
+	dwonamespace "github.com/eclipse-che/che-operator/pkg/reconciler/dwo-namespace"
 	editorsdefinitions "github.com/eclipse-che/che-operator/pkg/reconciler/editors-definitions"
 	"github.com/eclipse-che/che-operator/pkg/reconciler/labelbackfill"
 	"github.com/eclipse-che/che-operator/pkg/reconciler/networkpolicy"
+	openvsxdatabase "github.com/eclipse-che/che-operator/pkg/reconciler/openvsx/openvsx-database"
+	openvsxsecret "github.com/eclipse-che/che-operator/pkg/reconciler/openvsx/openvsx-secret"
+	openvsxserver "github.com/eclipse-che/che-operator/pkg/reconciler/openvsx/openvsx-server"
 	pluginregistry "github.com/eclipse-che/che-operator/pkg/reconciler/plugin-registry"
 	"github.com/eclipse-che/che-operator/pkg/reconciler/proxyconfig"
 	"github.com/eclipse-che/che-operator/pkg/reconciler/selfsignedcert"
@@ -55,9 +58,6 @@ import (
 	"github.com/eclipse-che/che-operator/pkg/deploy/devfileregistry"
 	"github.com/eclipse-che/che-operator/pkg/deploy/gateway"
 	identityprovider "github.com/eclipse-che/che-operator/pkg/deploy/identity-provider"
-	"github.com/eclipse-che/che-operator/pkg/deploy/openvsx"
-	openvsxdatabase "github.com/eclipse-che/che-operator/pkg/deploy/openvsx/openvsx-database"
-	openvsxserver "github.com/eclipse-che/che-operator/pkg/deploy/openvsx/openvsx-server"
 	"github.com/eclipse-che/che-operator/pkg/deploy/server"
 	"github.com/eclipse-che/che-operator/pkg/deploy/tls"
 
@@ -93,6 +93,7 @@ func NewReconciler(namespace string) *CheClusterReconciler {
 	reconcilerManager.AddReconciler(labelbackfill.NewReconciler())
 	reconcilerManager.AddReconciler(specmigration.NewReconciler())
 	reconcilerManager.AddReconciler(proxyconfig.NewReconciler())
+	reconcilerManager.AddReconciler(dwonamespace.NewReconciler())
 
 	// we have to expose che endpoint independently of syncing other server
 	// resources since che host is used for dashboard deployment and che config map
@@ -111,9 +112,9 @@ func NewReconciler(namespace string) *CheClusterReconciler {
 	}
 	reconcilerManager.AddReconciler(devfileregistry.NewDevfileRegistryReconciler())
 	reconcilerManager.AddReconciler(pluginregistry.NewReconciler())
-	reconcilerManager.AddReconciler(openvsx.NewOpenVSXSecretReconciler())
-	reconcilerManager.AddReconciler(openvsxdatabase.NewOpenVSXDatabaseReconciler())
-	reconcilerManager.AddReconciler(openvsxserver.NewOpenVSXServerReconciler())
+	reconcilerManager.AddReconciler(openvsxsecret.NewReconciler())
+	reconcilerManager.AddReconciler(openvsxdatabase.NewReconciler())
+	reconcilerManager.AddReconciler(openvsxserver.NewReconciler())
 	reconcilerManager.AddReconciler(editorsdefinitions.NewReconciler())
 	reconcilerManager.AddReconciler(dashboard.NewReconciler())
 	reconcilerManager.AddReconciler(gateway.NewGatewayReconciler())
@@ -210,6 +211,7 @@ func (r *CheClusterReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		Owns(&rbacv1.Role{}).
 		Owns(&rbacv1.RoleBinding{}).
 		Owns(&corev1.ServiceAccount{}).
+		Owns(&corev1.PersistentVolumeClaim{}).
 		Owns(&appsv1.Deployment{}).
 		Owns(&batchv1.CronJob{}).
 		Owns(&networking.NetworkPolicy{}).
@@ -323,15 +325,6 @@ func (r *CheClusterReconciler) Reconcile(ctx context.Context, req ctrl.Request) 
 	if err != nil {
 		r.Log.Error(err, "Error on resolving authentication")
 		return ctrl.Result{}, err
-	}
-
-	cheCtx.DWONamespace, err = devworkspace.GetDevWorkspaceOperatorNamespace(ctx, cheCtx.ClusterAPI.ClientWrapper)
-	if err != nil {
-		return ctrl.Result{}, fmt.Errorf("failed to get DevWorkspaceOperator namespace: %w", err)
-	}
-	if cheCtx.DWONamespace == "" {
-		r.Log.Info("DevWorkspaceOperator namespace not found, requeuing.")
-		return ctrl.Result{RequeueAfter: 10 * time.Second}, nil
 	}
 
 	result, done, recErr := r.reconcilerManager.ReconcileAll(cheCtx)

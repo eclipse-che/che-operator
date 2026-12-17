@@ -1,0 +1,247 @@
+//
+// Copyright (c) 2019-2026 Red Hat, Inc.
+// This program and the accompanying materials are made
+// available under the terms of the Eclipse Public License 2.0
+// which is available at https://www.eclipse.org/legal/epl-2.0/
+//
+// SPDX-License-Identifier: EPL-2.0
+//
+// Contributors:
+//   Red Hat, Inc. - initial API and implementation
+//
+
+package openvsxserver
+
+import (
+	_ "embed"
+	"strconv"
+
+	chev2 "github.com/eclipse-che/che-operator/api/v2"
+	"github.com/eclipse-che/che-operator/pkg/common/chelabels"
+	"github.com/eclipse-che/che-operator/pkg/common/chetypes"
+	"github.com/eclipse-che/che-operator/pkg/common/constants"
+	defaults "github.com/eclipse-che/che-operator/pkg/common/operator-defaults"
+	"github.com/eclipse-che/che-operator/pkg/common/utils"
+	"github.com/eclipse-che/che-operator/pkg/provision/resources"
+	openvsxcommon "github.com/eclipse-che/che-operator/pkg/reconciler/openvsx/openvsx-common"
+	openvsxdatabase "github.com/eclipse-che/che-operator/pkg/reconciler/openvsx/openvsx-database"
+	appsv1 "k8s.io/api/apps/v1"
+	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/intstr"
+	"k8s.io/utils/ptr"
+)
+
+func (r *OpenVSXServerReconciler) syncDeployment(cheCtx *chetypes.CheContext) error {
+	deployment, err := r.buildDeployment(cheCtx)
+	if err != nil {
+		return err
+	}
+
+	return resources.Deployment.Sync(cheCtx, deployment)
+}
+
+func (r *OpenVSXServerReconciler) buildDeployment(cheCtx *chetypes.CheContext) (*appsv1.Deployment, error) {
+	configRevision, err := getConfigMapRevision(cheCtx, serverComponentName)
+	if err != nil {
+		return nil, err
+	}
+
+	image := defaults.GetOpenVSXImage(cheCtx.CheCluster)
+	imagePullPolicy := utils.GetPullPolicyFromDockerImage(image)
+
+	labels := chelabels.GetStandardLabels(serverComponentName)
+	credentialsSecretName := openvsxcommon.GetCredentialsSecretName(cheCtx)
+
+	dbImage := defaults.GetOpenVSXDatabaseImage(cheCtx.CheCluster)
+	dbImagePullPolicy := utils.GetPullPolicyFromDockerImage(dbImage)
+
+	healthPath := "/" + pathPrefix + "/actuator/health"
+
+	deployment := &appsv1.Deployment{
+		TypeMeta: metav1.TypeMeta{
+			Kind:       "Deployment",
+			APIVersion: "apps/v1",
+		},
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      serverComponentName,
+			Namespace: cheCtx.CheCluster.Namespace,
+			Labels:    labels,
+		},
+		Spec: appsv1.DeploymentSpec{
+			Selector: &metav1.LabelSelector{
+				MatchLabels: labels,
+			},
+			Strategy: appsv1.DeploymentStrategy{
+				Type: appsv1.RollingUpdateDeploymentStrategyType,
+			},
+			Template: corev1.PodTemplateSpec{
+				ObjectMeta: metav1.ObjectMeta{
+					Labels: labels,
+				},
+				Spec: corev1.PodSpec{
+					InitContainers: []corev1.Container{
+						{
+							Name:            "wait-database",
+							Image:           dbImage,
+							ImagePullPolicy: corev1.PullPolicy(dbImagePullPolicy),
+							Env: []corev1.EnvVar{
+								{
+									Name:  "PGHOST",
+									Value: openvsxdatabase.ComponentName,
+								},
+								utils.EnvVarFromSecret("PGUSER", credentialsSecretName, "database-user"),
+								utils.EnvVarFromSecret("PGDATABASE", credentialsSecretName, "database-name"),
+							},
+							Resources: corev1.ResourceRequirements{
+								Requests: corev1.ResourceList{
+									corev1.ResourceCPU:    resource.MustParse("10m"),
+									corev1.ResourceMemory: resource.MustParse("32Mi"),
+								},
+								Limits: corev1.ResourceList{
+									corev1.ResourceCPU:    resource.MustParse("100m"),
+									corev1.ResourceMemory: resource.MustParse("64Mi"),
+								},
+							},
+							Command: []string{"sh", "-c",
+								`i=0; until pg_isready -q; do echo "Waiting for database... ($i s)"; sleep 2; i=$((i+2)); if [ $i -ge 120 ]; then echo "Timed out waiting for database" >&2; exit 1; fi; done`,
+							},
+						},
+					},
+					Containers: []corev1.Container{
+						{
+							Name:            serverComponentName,
+							Image:           image,
+							ImagePullPolicy: corev1.PullPolicy(imagePullPolicy),
+							Ports: []corev1.ContainerPort{
+								{
+									ContainerPort: servicePort,
+									Protocol:      corev1.ProtocolTCP,
+								},
+							},
+							Resources: corev1.ResourceRequirements{
+								Requests: corev1.ResourceList{
+									corev1.ResourceMemory: resource.MustParse(serverMemoryRequest),
+									corev1.ResourceCPU:    resource.MustParse(serverCpuRequest),
+								},
+								Limits: corev1.ResourceList{
+									corev1.ResourceMemory: resource.MustParse(serverMemoryLimit),
+									corev1.ResourceCPU:    resource.MustParse(serverCpuLimit),
+								},
+							},
+							VolumeMounts: []corev1.VolumeMount{
+								{
+									Name:      serverComponentName + "-config",
+									MountPath: "/home/openvsx/server/config",
+									ReadOnly:  true,
+								},
+								{
+									Name:      serverComponentName,
+									MountPath: "/openvsx/extensions", // defined in pkg/reconciler/openvsx/openvsx-server/application.yml
+								},
+							},
+							ReadinessProbe: &corev1.Probe{
+								ProbeHandler: corev1.ProbeHandler{
+									HTTPGet: &corev1.HTTPGetAction{
+										Path:   healthPath,
+										Port:   intstr.FromInt32(servicePort),
+										Scheme: corev1.URISchemeHTTP,
+									},
+								},
+								InitialDelaySeconds: 60,
+								FailureThreshold:    3,
+								SuccessThreshold:    1,
+								PeriodSeconds:       10,
+								TimeoutSeconds:      5,
+							},
+							LivenessProbe: &corev1.Probe{
+								ProbeHandler: corev1.ProbeHandler{
+									HTTPGet: &corev1.HTTPGetAction{
+										Path:   healthPath,
+										Port:   intstr.FromInt32(servicePort),
+										Scheme: corev1.URISchemeHTTP,
+									},
+								},
+								FailureThreshold: 6,
+								PeriodSeconds:    10,
+								TimeoutSeconds:   5,
+								SuccessThreshold: 1,
+							},
+							StartupProbe: &corev1.Probe{
+								ProbeHandler: corev1.ProbeHandler{
+									HTTPGet: &corev1.HTTPGetAction{
+										Path:   healthPath,
+										Port:   intstr.FromInt32(servicePort),
+										Scheme: corev1.URISchemeHTTP,
+									},
+								},
+								FailureThreshold: 30,
+								PeriodSeconds:    10,
+								TimeoutSeconds:   5,
+								SuccessThreshold: 1,
+							},
+							Env: []corev1.EnvVar{
+								{
+									Name:  "OVSX_REGISTRY_URL",
+									Value: getOpenVSXInternalURL(cheCtx),
+								},
+								{
+									Name:  "OVSX_SERVER_URL",
+									Value: getOpenVSXPublicURL(cheCtx),
+								},
+								{
+									Name:  "CONFIG_REVISION",
+									Value: configRevision,
+								},
+								{
+									Name:  "POSTGRESQL_PORT",
+									Value: strconv.FormatInt(int64(openvsxdatabase.ServicePort), 10),
+								},
+								{
+									Name:  "POSTGRESQL_SERVICE",
+									Value: openvsxdatabase.ComponentName,
+								},
+								utils.EnvVarFromSecret("POSTGRESQL_USER", credentialsSecretName, "database-user"),
+								utils.EnvVarFromSecret("POSTGRESQL_PASSWORD", credentialsSecretName, "database-password"),
+								utils.EnvVarFromSecret("POSTGRESQL_DATABASE", credentialsSecretName, "database-name"),
+								utils.EnvVarFromSecret("OPENVSX_USER_PAT", credentialsSecretName, "openvsx-publisher-token"),
+								utils.EnvVarFromSecret("OPENVSX_ADMIN_PAT", credentialsSecretName, "openvsx-admin-token"),
+							},
+						},
+					},
+					Volumes: []corev1.Volume{
+						{
+							Name:         serverComponentName + "-config",
+							VolumeSource: resources.VolumeSource.FromConfigMap(serverComponentName),
+						},
+						{
+							Name: serverComponentName,
+							VolumeSource: corev1.VolumeSource{
+								PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{
+									ClaimName: serverComponentName,
+								},
+							},
+						},
+					},
+					RestartPolicy:                 corev1.RestartPolicyAlways,
+					TerminationGracePeriodSeconds: new(int64(30)),
+				},
+			},
+		},
+	}
+
+	server := ptr.Deref(cheCtx.CheCluster.Spec.Components.OpenVSXRegistry.Server, chev2.OpenVSXServer{})
+
+	if err := resources.Deployment.Customize(
+		cheCtx,
+		deployment,
+		server.Deployment,
+		constants.DefaultSecurityContextRunAsUser,
+		constants.DefaultSecurityContextFsGroup,
+	); err != nil {
+		return nil, err
+	}
+
+	return deployment, nil
+}

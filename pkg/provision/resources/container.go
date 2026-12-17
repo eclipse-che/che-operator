@@ -13,12 +13,14 @@
 package resources
 
 import (
+	"fmt"
 	"slices"
 
 	chev2 "github.com/eclipse-che/che-operator/api/v2"
 	"github.com/eclipse-che/che-operator/pkg/common/chetypes"
 	"github.com/eclipse-che/che-operator/pkg/common/utils"
 	corev1 "k8s.io/api/core/v1"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
 var Container = &containerHandler{}
@@ -121,12 +123,13 @@ func (h *containerHandler) trimCPULimit(
 		return nil
 	}
 
-	limitRanges, err := LimitRange.List(cheCtx, namespace)
+	cw := cheCtx.ClusterAPI.NonCachingClientWrapper
+	items, err := cw.List(cheCtx.Context, &corev1.LimitRangeList{}, &client.ListOptions{Namespace: namespace})
 	if err != nil {
-		return err
+		return fmt.Errorf("failed to list LimitRange in %s: %w", namespace, err)
 	}
 
-	if len(limitRanges) == 0 {
+	if len(items) == 0 {
 		for _, container := range toTrim {
 			delete(container.Resources.Limits, corev1.ResourceCPU)
 		}
