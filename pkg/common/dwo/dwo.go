@@ -38,9 +38,6 @@ func GetOperatorNamespace(ctx context.Context, clientWrapper clientwrapper.Clien
 	namespace := ""
 
 	for _, pod := range pods {
-		if pod.DeletionTimestamp != nil {
-			continue
-		}
 		if namespace != "" && namespace != pod.Namespace {
 			return "", errors.New("multiple DevWorkspace Operator Pods were found across different namespaces")
 		}

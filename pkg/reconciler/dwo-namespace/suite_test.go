@@ -19,7 +19,7 @@ import (
 	. "github.com/onsi/gomega"
 )
 
-func TestDevWorkspaceNamespaceReconciler(t *testing.T) {
+func TestDWONamespaceReconciler(t *testing.T) {
 	RegisterFailHandler(Fail)
 	RunSpecs(t, "DWO Namespace Reconciler Suite")
 }
