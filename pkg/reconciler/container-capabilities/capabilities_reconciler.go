@@ -17,12 +17,12 @@ import (
 
 	chev2 "github.com/eclipse-che/che-operator/api/v2"
 	"github.com/eclipse-che/che-operator/pkg/common/chelabels"
+	"github.com/eclipse-che/che-operator/pkg/common/constants"
 	"github.com/eclipse-che/che-operator/pkg/provision/resources"
 	"github.com/eclipse-che/che-operator/pkg/reconciler"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/eclipse-che/che-operator/pkg/common/chetypes"
-	"github.com/eclipse-che/che-operator/pkg/common/constants"
 	defaults "github.com/eclipse-che/che-operator/pkg/common/operator-defaults"
 	securityv1 "github.com/openshift/api/security/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
@@ -185,7 +185,7 @@ func (r *CapabilitiesReconciler) syncDWOClusterRoleBinding(cheCtx *chetypes.CheC
 		Subjects: []rbacv1.Subject{
 			{
 				Kind:      rbacv1.ServiceAccountKind,
-				Name:      constants.DevWorkspaceServiceAccountName,
+				Name:      constants.DWOServiceAccountName,
 				Namespace: cheCtx.DWONamespace,
 			},
 		},

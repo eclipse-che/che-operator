@@ -289,7 +289,7 @@ func getCacheFunc() (cache.NewCacheFunc, error) {
 	partOfCheOrDWO, err := labels.NewRequirement(
 		constants.KubernetesPartOfLabelKey,
 		selection.In,
-		[]string{constants.CheEclipseOrg, constants.DevWorkspaceOperatorName},
+		[]string{constants.CheEclipseOrg, constants.DWOKubernetesPartOf},
 	)
 	if err != nil {
 		return nil, err

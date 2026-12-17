@@ -10,7 +10,7 @@
 //   Red Hat, Inc. - initial API and implementation
 //
 
-package rbac
+package gateway
 
 import (
 	"fmt"
@@ -19,7 +19,6 @@ import (
 	chev2 "github.com/eclipse-che/che-operator/api/v2"
 	"github.com/eclipse-che/che-operator/pkg/common/chetypes"
 	"github.com/eclipse-che/che-operator/pkg/deploy"
-	"github.com/eclipse-che/che-operator/pkg/deploy/gateway"
 	"github.com/eclipse-che/che-operator/pkg/reconciler"
 	rbacv1 "k8s.io/api/rbac/v1"
 	"k8s.io/apimachinery/pkg/types"
@@ -40,7 +39,7 @@ func (gp *GatewayPermissionsReconciler) Reconcile(cheCtx *chetypes.CheContext) (
 		return reconcile.Result{RequeueAfter: time.Second}, false, err
 	}
 
-	if err := deploy.SyncClusterRoleBindingToCluster(cheCtx, name, gateway.GatewayServiceName, name); err != nil {
+	if err := deploy.SyncClusterRoleBindingToCluster(cheCtx, name, GatewayServiceName, name); err != nil {
 		return reconcile.Result{RequeueAfter: time.Second}, false, err
 	}
 
@@ -77,7 +76,7 @@ func (gp *GatewayPermissionsReconciler) deleteGatewayPermissions(cheCtx *chetype
 }
 
 func (gp *GatewayPermissionsReconciler) gatewayPermissionsName(instance *chev2.CheCluster) string {
-	return instance.Namespace + "-" + gateway.GatewayServiceName
+	return instance.Namespace + "-" + GatewayServiceName
 }
 
 func (gp *GatewayPermissionsReconciler) getGatewayClusterRoleRules() []rbacv1.PolicyRule {

@@ -168,11 +168,12 @@ const (
 	WorkspacesConfig = "workspaces-config"
 	PublicCertsDir   = "/public-certs"
 
-	// DevWorkspace
-	DevWorkspaceControllerName             = "devworkspace-controller"
-	DevWorkspaceOperatorName               = "devworkspace-operator"
-	DevWorkspaceServiceAccountName         = "devworkspace-controller-serviceaccount"
-	DevWorkspaceProjectCloneImageEnvName   = "RELATED_IMAGE_project_clone"
+	// DevWorkspace operator
+	DWOKubernetesName           = "devworkspace-controller"
+	DWOKubernetesPartOf         = "devworkspace-operator"
+	DWOServiceAccountName       = "devworkspace-controller-serviceaccount"
+	DWOProjectCloneImageEnvName = "RELATED_IMAGE_project_clone"
+
 	DefaultDisableContainerRunCapabilities = true
 
 	// Networking
