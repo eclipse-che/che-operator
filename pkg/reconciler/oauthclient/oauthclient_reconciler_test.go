@@ -198,7 +198,7 @@ var _ = Describe("OAuthClientReconciler", func() {
 			Expect(oauthClient.Secret).To(Equal("new-secret"))
 		})
 
-		It("should update the OAuthClient with the default name", func() {
+		It("should update the secret of the existing OAuthClient with the default name", func() {
 			cheCtx = test.NewCheContextBuilder().
 				WithCheCluster(&chev2.CheCluster{
 					ObjectMeta: metav1.ObjectMeta{

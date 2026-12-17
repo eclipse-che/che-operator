@@ -80,7 +80,7 @@ func (r *OAuthClientReconciler) syncAll(cheCtx *chetypes.CheContext) error {
 	if exists {
 		oauthClient.Secret = utils.ValueOrDef(string(cheCtx.Authentication.ClientSecret), actual.Secret)
 	} else {
-		oauthClient.Secret = utils.ValueOrDef(string(cheCtx.Authentication.ClientSecret), utils.RandomString(16))
+		oauthClient.Secret = utils.ValueOrDef(string(cheCtx.Authentication.ClientSecret), utils.RandomString(12))
 	}
 
 	return resources.OAuthClient.Sync(cheCtx, oauthClient)

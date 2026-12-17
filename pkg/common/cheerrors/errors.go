@@ -41,19 +41,21 @@ func (e *RetryError) Unwrap() error {
 }
 
 type NotReadyError struct {
-	Message      string
+	Kind         string
+	Name         string
+	Namespace    string
 	RequeueAfter time.Duration
 }
 
 func NewNotReadyError(obj client.Object, requeueAfter time.Duration) *NotReadyError {
-	kind := reflect.TypeOf(obj).Elem().Name()
-
 	return &NotReadyError{
-		Message:      fmt.Sprintf("%s %s/%s not ready", kind, obj.GetNamespace(), obj.GetName()),
+		Kind:         reflect.TypeOf(obj).Elem().Name(),
+		Name:         obj.GetName(),
+		Namespace:    obj.GetNamespace(),
 		RequeueAfter: requeueAfter,
 	}
 }
 
 func (e *NotReadyError) Error() string {
-	return e.Message
+	return fmt.Sprintf("%s %s/%s not ready", e.Kind, e.Namespace, e.Name)
 }
