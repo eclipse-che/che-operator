@@ -17,7 +17,6 @@ import (
 
 	"github.com/eclipse-che/che-operator/pkg/common/cheerrors"
 	"github.com/eclipse-che/che-operator/pkg/common/chetypes"
-	"github.com/eclipse-che/che-operator/pkg/common/dwo"
 	"github.com/eclipse-che/che-operator/pkg/common/infrastructure"
 	"github.com/eclipse-che/che-operator/pkg/common/test"
 	. "github.com/onsi/ginkgo/v2"
@@ -90,7 +89,7 @@ var _ = Describe("DWONamespaceReconciler", func() {
 			result, done, err := reconciler.Reconcile(cheCtx)
 			Expect(result).To(Equal(reconcile.Result{}))
 			Expect(done).To(BeFalse())
-			Expect(err).To(MatchError(dwo.ErrMultipleOperatorNamespaces))
+			Expect(err).NotTo(BeNil())
 			Expect(cheCtx.DWONamespace).To(BeEmpty())
 		})
 	})

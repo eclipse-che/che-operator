@@ -51,7 +51,7 @@ func (c *DWONamespaceReconciler) discoverOperatorNamespace(cheCtx *chetypes.CheC
 	if err != nil {
 		if errors.Is(err, dwo.ErrMultipleOperatorNamespaces) {
 			return &cheerrors.RetryError{
-				Err:          err,
+				Message:      err.Error(),
 				RequeueAfter: 30 * time.Second,
 			}
 		}
