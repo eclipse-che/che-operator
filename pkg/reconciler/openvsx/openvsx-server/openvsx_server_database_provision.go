@@ -13,10 +13,6 @@
 package openvsxserver
 
 import (
-	"fmt"
-	"time"
-
-	"github.com/eclipse-che/che-operator/pkg/common/cheerrors"
 	"github.com/eclipse-che/che-operator/pkg/common/chelabels"
 	"github.com/eclipse-che/che-operator/pkg/common/chetypes"
 	"github.com/eclipse-che/che-operator/pkg/common/constants"
@@ -72,40 +68,9 @@ EOSQL`
 // columns to personal_access_token and a later one supplies their defaults, so an INSERT
 // issued while the migrations run fails with a not-null violation.
 func (r *OpenVSXServerReconciler) syncDatabaseProvisionJob(cheCtx *chetypes.CheContext) error {
-	job := &batchv1.Job{}
-	exists, err := resources.Job.Get(cheCtx, databaseProvisionerComponentName, cheCtx.CheCluster.Namespace, job)
-	if err != nil {
-		return err
-	}
+	job := r.buildDatabaseProvisionJob(cheCtx)
 
-	if exists {
-		if !resources.Job.IsFinished(job) {
-			return cheerrors.NewNotReadyError(job, 5*time.Second)
-		}
-
-		if resources.Job.IsSucceeded(job) {
-			return nil
-		}
-
-		err = resources.Job.Delete(cheCtx, databaseProvisionerComponentName, cheCtx.CheCluster.Namespace)
-		if err != nil {
-			return err
-		}
-
-		return &cheerrors.RetryError{
-			Err:          fmt.Errorf("job %s/%s failed: %s", job.Namespace, job.Name, resources.Job.GetFailureReason(job)),
-			Message:      "failed to provision OpenVSX database, recreating the Job",
-			RequeueAfter: 5 * time.Second,
-		}
-	}
-
-	job = r.buildDatabaseProvisionJob(cheCtx)
-	if err := resources.Job.Sync(cheCtx, job); err != nil {
-		return err
-	}
-
-	// The Job has just been created, poll its status until it completes.
-	return cheerrors.NewNotReadyError(job, 10*time.Second)
+	return resources.Job.Sync(cheCtx, job)
 }
 
 func (r *OpenVSXServerReconciler) buildDatabaseProvisionJob(cheCtx *chetypes.CheContext) *batchv1.Job {

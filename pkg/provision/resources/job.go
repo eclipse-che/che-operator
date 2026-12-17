@@ -13,12 +13,17 @@
 package resources
 
 import (
+	"fmt"
+	"time"
+
+	"github.com/eclipse-che/che-operator/pkg/common/cheerrors"
 	"github.com/eclipse-che/che-operator/pkg/common/chetypes"
 	"github.com/eclipse-che/che-operator/pkg/provision/syncher"
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -29,10 +34,7 @@ var Job = &jobHandler{
 	allowForceRecreate: true,
 	diff: cmp.Options{
 		cmpopts.IgnoreFields(batchv1.Job{}, "TypeMeta", "Status"),
-		// the API server defaults these fields on create and generates the selector,
-		// so they must stay out of the comparison, otherwise every reconcile is a diff
 		cmpopts.IgnoreFields(batchv1.JobSpec{}, "CompletionMode", "Suspend", "PodReplacementPolicy", "ManualSelector", "ManagedBy", "Selector"),
-		// the API server also adds the controller-uid and job-name labels to the pod template
 		cmpopts.IgnoreFields(corev1.PodTemplateSpec{}, "ObjectMeta.Labels"),
 		cmpopts.IgnoreFields(corev1.Container{}, "TerminationMessagePath", "TerminationMessagePolicy"),
 		cmpopts.IgnoreFields(corev1.PodSpec{}, "DNSPolicy", "SchedulerName", "DeprecatedServiceAccount"),
@@ -49,7 +51,7 @@ type jobHandler struct {
 }
 
 func (h *jobHandler) Sync(cheCtx *chetypes.CheContext, job *batchv1.Job) error {
-	return syncher.SyncObject(
+	err := syncher.SyncObject(
 		cheCtx,
 		job,
 		h.diff,
@@ -57,6 +59,30 @@ func (h *jobHandler) Sync(cheCtx *chetypes.CheContext, job *batchv1.Job) error {
 		h.allowForceRecreate,
 		client.PropagationPolicy(metav1.DeletePropagationBackground),
 	)
+	if err != nil {
+		if errors.IsAlreadyExists(err) {
+			return cheerrors.NewNotReadyError(job, 5*time.Second)
+		}
+		return err
+	}
+
+	actual := &batchv1.Job{}
+	exists, err := h.Get(cheCtx, job.Name, job.Namespace, actual)
+	if err != nil {
+		return err
+	} else if !exists {
+		return cheerrors.NewNotReadyError(job, time.Second)
+	}
+
+	if !h.IsFinished(job) {
+		return cheerrors.NewNotReadyError(job, 5*time.Second)
+	}
+
+	if h.IsSucceeded(job) {
+		return nil
+	}
+
+	return fmt.Errorf("job %s/%s failed: %s", job.Namespace, job.Name, h.GetFailureReason(job))
 }
 
 func (h *jobHandler) Create(cheCtx *chetypes.CheContext, job *batchv1.Job) error {

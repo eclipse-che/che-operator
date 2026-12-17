@@ -13,6 +13,7 @@
 package resources
 
 import (
+	"fmt"
 	"slices"
 
 	chev2 "github.com/eclipse-che/che-operator/api/v2"
@@ -125,7 +126,7 @@ func (h *containerHandler) trimCPULimit(
 	cw := cheCtx.ClusterAPI.NonCachingClientWrapper
 	items, err := cw.List(cheCtx.Context, &corev1.LimitRangeList{}, &client.ListOptions{Namespace: namespace})
 	if err != nil {
-		return err
+		return fmt.Errorf("failed to list LimitRange in %s: %w", namespace, err)
 	}
 
 	if len(items) == 0 {

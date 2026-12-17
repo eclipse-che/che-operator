@@ -84,16 +84,14 @@ func (r *OpenVSXSecretReconciler) syncAll(cheCtx *chetypes.CheContext) error {
 }
 
 func (r *OpenVSXSecretReconciler) deleteAll(cheCtx *chetypes.CheContext) error {
-	credentialsSecretName := openvsxcommon.GetCredentialsSecretName(cheCtx)
-
 	secret := &corev1.Secret{}
-	exists, err := resources.Secret.Get(cheCtx, credentialsSecretName, cheCtx.CheCluster.Namespace, secret)
+	exists, err := resources.Secret.Get(cheCtx, openvsxcommon.DefaultCredentialsSecretName, cheCtx.CheCluster.Namespace, secret)
 	if err != nil {
 		return err
 	}
 
 	if exists && chelabels.IsOperatorManaged(secret.Labels, openvsxdatabase.ComponentName) {
-		return resources.Secret.Delete(cheCtx, credentialsSecretName, cheCtx.CheCluster.Namespace)
+		return resources.Secret.Delete(cheCtx, openvsxcommon.DefaultCredentialsSecretName, cheCtx.CheCluster.Namespace)
 	}
 
 	return nil

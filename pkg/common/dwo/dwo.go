@@ -51,13 +51,13 @@ func GetOperatorNamespace(ctx context.Context, clientWrapper clientwrapper.Clien
 // DevWorkspace Operator adds to workspace pods. Unless overridden in the CheCluster, the image
 // is read from the running DevWorkspace Operator. Returns an empty string if it is not found.
 func GetProjectCloneImage(cheCtx *chetypes.CheContext) (string, error) {
-	if cheCtx.DWONamespace == "" {
-		return "", nil
-	}
-
 	projectCloneContainer := cheCtx.CheCluster.Spec.DevEnvironments.ProjectCloneContainer
 	if projectCloneContainer != nil && projectCloneContainer.Image != "" {
 		return projectCloneContainer.Image, nil
+	}
+
+	if cheCtx.DWONamespace == "" {
+		return "", nil
 	}
 
 	pods, err := GetOperatorPods(cheCtx.Context, cheCtx.ClusterAPI.ClientWrapper, cheCtx.DWONamespace)

@@ -50,6 +50,15 @@ func (r *OpenVSXServerReconciler) syncExtensionsListConfigMap(cheCtx *chetypes.C
 }
 
 func (r *OpenVSXServerReconciler) syncPublishExtensionsJob(cheCtx *chetypes.CheContext) error {
+	job, err := r.buildPublishExtensionsJob(cheCtx)
+	if err != nil {
+		return err
+	}
+
+	return resources.Job.Sync(cheCtx, job)
+}
+
+func (r *OpenVSXServerReconciler) buildPublishExtensionsJob(cheCtx *chetypes.CheContext) (*batchv1.Job, error) {
 	image := defaults.GetOpenVSXImage(cheCtx.CheCluster)
 	imagePullPolicy := utils.GetPullPolicyFromDockerImage(image)
 
@@ -57,7 +66,7 @@ func (r *OpenVSXServerReconciler) syncPublishExtensionsJob(cheCtx *chetypes.CheC
 
 	env, err := r.collectPublishExtensionsJobEnvVars(cheCtx)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	job := &batchv1.Job{
@@ -126,7 +135,7 @@ func (r *OpenVSXServerReconciler) syncPublishExtensionsJob(cheCtx *chetypes.CheC
 		constants.DefaultSecurityContextFsGroup,
 	)
 
-	return client.IgnoreAlreadyExists(resources.Job.Sync(cheCtx, job))
+	return job, nil
 }
 
 func (r *OpenVSXServerReconciler) collectPublishExtensionsJobEnvVars(cheCtx *chetypes.CheContext) ([]corev1.EnvVar, error) {
