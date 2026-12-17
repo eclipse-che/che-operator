@@ -14,7 +14,7 @@ package dwo
 
 import (
 	"context"
-	"fmt"
+	"errors"
 
 	"github.com/eclipse-che/che-operator/pkg/common/chetypes"
 	"github.com/eclipse-che/che-operator/pkg/common/constants"
@@ -24,8 +24,8 @@ import (
 
 func GetOperatorLabels() map[string]string {
 	return map[string]string{
-		constants.KubernetesNameLabelKey:   constants.DWOKubernetesName,
-		constants.KubernetesPartOfLabelKey: constants.DWOKubernetesPartOf,
+		constants.KubernetesNameLabelKey:   constants.DWOKubernetesNameLabelValue,
+		constants.KubernetesPartOfLabelKey: constants.DWOKubernetesPartOfLabelValue,
 	}
 }
 
@@ -38,8 +38,11 @@ func GetOperatorNamespace(ctx context.Context, clientWrapper clientwrapper.Clien
 	namespace := ""
 
 	for _, pod := range pods {
+		if pod.DeletionTimestamp != nil {
+			continue
+		}
 		if namespace != "" && namespace != pod.Namespace {
-			return "", fmt.Errorf("multiple DevWorkspace Operator pods were found across different namespaces")
+			return "", errors.New("multiple DevWorkspace Operator Pods were found across different namespaces")
 		}
 		namespace = pod.Namespace
 	}
@@ -74,7 +77,7 @@ func GetProjectCloneImage(cheCtx *chetypes.CheContext) (string, error) {
 		}
 
 		if newestPod == nil || newestPod.CreationTimestamp.Before(&pod.CreationTimestamp) {
-			newestPod = &pod
+			newestPod = pod
 		}
 	}
 

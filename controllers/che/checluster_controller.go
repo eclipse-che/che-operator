@@ -89,10 +89,13 @@ func NewReconciler(namespace string) *CheClusterReconciler {
 	reconcilerManager := reconciler.NewReconcilerManager()
 
 	// order does matter
+
+	// must be first: populates cheCtx.DWONamespace used by subsequent reconcilers
+	reconcilerManager.AddReconciler(dwonamespace.NewReconciler())
+
 	reconcilerManager.AddReconciler(labelbackfill.NewReconciler())
 	reconcilerManager.AddReconciler(specmigration.NewReconciler())
 	reconcilerManager.AddReconciler(proxyconfig.NewReconciler())
-	reconcilerManager.AddReconciler(dwonamespace.NewReconciler())
 
 	// we have to expose che endpoint independently of syncing other server
 	// resources since che host is used for dashboard deployment and che config map
@@ -336,14 +339,14 @@ func (r *CheClusterReconciler) Reconcile(ctx context.Context, req ctrl.Request) 
 			recErr = nil
 			result = ctrl.Result{RequeueAfter: utils.ValueOrDef(retryErr.RequeueAfter, time.Second)}
 		} else if notReadyErr, ok := errors.AsType[*cheerrors.NotReadyError](recErr); ok {
-			r.Log.Info(notReadyErr.Error())
+			r.Log.Info(notReadyErr.Message)
 
 			// A resource being not ready is not a failure but a normal part of provisioning.
 			// Error message or reason are not set
 
 			// Clear previous error.
 			cheCtx.CheCluster.Status.Reason = ""
-			cheCtx.CheCluster.Status.Message = ""
+			cheCtx.CheCluster.Status.Message = notReadyErr.Message
 
 			recErr = nil
 			result = ctrl.Result{RequeueAfter: utils.ValueOrDef(notReadyErr.RequeueAfter, time.Second)}

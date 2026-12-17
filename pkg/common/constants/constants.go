@@ -169,10 +169,10 @@ const (
 	PublicCertsDir   = "/public-certs"
 
 	// DevWorkspace operator
-	DWOKubernetesName           = "devworkspace-controller"
-	DWOKubernetesPartOf         = "devworkspace-operator"
-	DWOServiceAccountName       = "devworkspace-controller-serviceaccount"
-	DWOProjectCloneImageEnvName = "RELATED_IMAGE_project_clone"
+	DWOKubernetesNameLabelValue   = "devworkspace-controller"
+	DWOKubernetesPartOfLabelValue = "devworkspace-operator"
+	DWOServiceAccountName         = "devworkspace-controller-serviceaccount"
+	DWOProjectCloneImageEnvName   = "RELATED_IMAGE_project_clone"
 
 	DefaultDisableContainerRunCapabilities = true
 

@@ -147,7 +147,7 @@ func (r *DWOPrometheusResourceProvider) GetServiceMonitor(cheCtx *chetypes.CheCo
 			},
 			Selector: metav1.LabelSelector{
 				MatchLabels: map[string]string{
-					constants.KubernetesNameLabelKey: constants.DWOKubernetesName,
+					constants.KubernetesNameLabelKey: constants.DWOKubernetesNameLabelValue,
 				},
 			},
 		},

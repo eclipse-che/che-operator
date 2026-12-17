@@ -13,7 +13,6 @@
 package dwonamespace
 
 import (
-	"errors"
 	"fmt"
 	"time"
 
@@ -36,7 +35,7 @@ func (c *DWONamespaceReconciler) Reconcile(cheCtx *chetypes.CheContext) (reconci
 	if err := c.discoverOperatorNamespace(cheCtx); err != nil {
 		return reconcile.Result{},
 			false,
-			fmt.Errorf("failed to reconcile DevWorkspaceOperator namespace: %w", err)
+			fmt.Errorf("failed to reconcile DevWorkspace Operator namespace: %w", err)
 	}
 
 	return reconcile.Result{}, true, nil
@@ -53,8 +52,7 @@ func (c *DWONamespaceReconciler) discoverOperatorNamespace(cheCtx *chetypes.CheC
 	}
 
 	if namespace == "" {
-		return &cheerrors.RetryError{
-			Err:          errors.New("DevWorkspace Operator pods not found"),
+		return &cheerrors.NotReadyError{
 			Message:      "DevWorkspace Operator is not installed yet, waiting for it to be installed",
 			RequeueAfter: 10 * time.Second,
 		}

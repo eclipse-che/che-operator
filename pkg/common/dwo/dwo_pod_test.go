@@ -23,7 +23,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
-func TestGetPods(t *testing.T) {
+func TestGetOperatorPods(t *testing.T) {
 	type testCase struct {
 		name         string
 		namespace    string
@@ -114,7 +114,7 @@ func TestGetPods(t *testing.T) {
 	}
 }
 
-func TestIsDevWorkspaceOperatorPod(t *testing.T) {
+func TestIsOperatorPod(t *testing.T) {
 	dwoPod := test.NewDWOPod("devworkspace-controller", "project-clone:dwo")
 
 	type testCase struct {

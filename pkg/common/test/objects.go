@@ -26,8 +26,8 @@ func NewDWOPod(namespace string, projectCloneImage string) *corev1.Pod {
 			Name:      "devworkspace-controller",
 			Namespace: namespace,
 			Labels: map[string]string{
-				constants.KubernetesNameLabelKey:   constants.DWOKubernetesName,
-				constants.KubernetesPartOfLabelKey: constants.DWOKubernetesPartOf,
+				constants.KubernetesNameLabelKey:   constants.DWOKubernetesNameLabelValue,
+				constants.KubernetesPartOfLabelKey: constants.DWOKubernetesPartOfLabelValue,
 			},
 		},
 		Spec: corev1.PodSpec{

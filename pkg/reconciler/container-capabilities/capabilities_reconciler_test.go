@@ -202,8 +202,8 @@ func newDevWorkspaceControllerPod() *corev1.Pod {
 			Name:      "devworkspace-controller",
 			Namespace: "devworkspace-controller",
 			Labels: map[string]string{
-				constants.KubernetesNameLabelKey:   constants.DWOKubernetesName,
-				constants.KubernetesPartOfLabelKey: constants.DWOKubernetesPartOf,
+				constants.KubernetesNameLabelKey:   constants.DWOKubernetesNameLabelValue,
+				constants.KubernetesPartOfLabelKey: constants.DWOKubernetesPartOfLabelValue,
 			},
 		},
 		Spec: corev1.PodSpec{

@@ -25,7 +25,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 )
 
-var _ = Describe("DevWorkspaceNamespaceReconciler", func() {
+var _ = Describe("DWONamespaceReconciler", func() {
 	var (
 		cheCtx     *chetypes.CheContext
 		reconciler *DWONamespaceReconciler
@@ -61,17 +61,18 @@ var _ = Describe("DevWorkspaceNamespaceReconciler", func() {
 			Expect(cheCtx.DWONamespace).To(Equal("devworkspace-controller"))
 		})
 
-		It("should return a retry error when the DevWorkspace Operator is not installed", func() {
+		It("should return a NotReadyError when the DevWorkspace Operator is not installed", func() {
 			cheCtx = test.NewCheContextBuilder().Build()
+			cheCtx.DWONamespace = ""
 
 			result, done, err := reconciler.Reconcile(cheCtx)
 			Expect(result).To(Equal(reconcile.Result{}))
 			Expect(done).To(BeFalse())
 			Expect(err).To(HaveOccurred())
 
-			var retryErr *cheerrors.RetryError
-			Expect(errors.As(err, &retryErr)).To(BeTrue())
-			Expect(retryErr.RequeueAfter).NotTo(BeZero())
+			var notReadyErr *cheerrors.NotReadyError
+			Expect(errors.As(err, &notReadyErr)).To(BeTrue())
+			Expect(notReadyErr.RequeueAfter).NotTo(BeZero())
 		})
 
 		It("should fail when operator pods are found across different namespaces", func() {
@@ -81,11 +82,12 @@ var _ = Describe("DevWorkspaceNamespaceReconciler", func() {
 					newDWOPod("dwo-b", "other-namespace"),
 				).
 				Build()
+			cheCtx.DWONamespace = ""
 
 			result, done, err := reconciler.Reconcile(cheCtx)
 			Expect(result).To(Equal(reconcile.Result{}))
 			Expect(done).To(BeFalse())
-			Expect(err).To(MatchError(ContainSubstring("multiple DevWorkspace Operator pods")))
+			Expect(err).To(MatchError(ContainSubstring("multiple DevWorkspace Operator Pods were found across different namespaces")))
 		})
 	})
 })
