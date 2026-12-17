@@ -14,10 +14,7 @@ schemaVersion: 2.3.0
 metadata:
   name: che-code
   displayName: VS Code - Open Source
-  description: Microsoft Visual Studio Code - Open Source IDE for Eclipse Che - Insiders
-    build
-  tags:
-    - Tech-Preview
+  description: Microsoft Visual Studio Code - Open Source IDE for Eclipse Che
   attributes:
     arch:
       - x86_64
@@ -25,9 +22,8 @@ metadata:
       - s390x
       - ppc64le
     publisher: che-incubator
-    version: insiders
-    title: Microsoft Visual Studio Code - Open Source IDE for Eclipse Che - Insiders
-      build
+    version: latest
+    title: Microsoft Visual Studio Code - Open Source IDE for Eclipse Che
     repository: https://github.com/che-incubator/che-code
     firstPublicationDate: '2021-10-31'
     iconMediatype: image/svg+xml
@@ -90,7 +86,7 @@ events:
 components:
   - name: che-code-injector
     container:
-      image: quay.io/che-incubator/che-code:insiders
+      image: quay.io/che-incubator/che-code:latest
       command:
         - /entrypoint-init-container.sh
       volumeMounts:
@@ -148,3 +144,4 @@ components:
       controller.devfile.io/container-contribution: true
   - name: checode
     volume: {}
+

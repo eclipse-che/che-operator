@@ -12,10 +12,11 @@
 
 schemaVersion: 2.3.0
 metadata:
-  name: che-code-server
-  displayName: Visual Studio Code (desktop)
-  description: Visual Studio Code server for Eclipse Che - next
+  name: che-code-sshd
+  displayName: Visual Studio Code (desktop) (SSH)
+  description: Visual Studio Code server for Eclipse Che over SSH - latest
   tags:
+    - ssh
     - CLI
     - vscode
   attributes:
@@ -25,11 +26,11 @@ metadata:
       - s390x
       - ppc64le
     publisher: che-incubator
-    version: next
+    version: latest
     provider: Provided by [Microsoft](https://www.microsoft.com/) under [License](https://code.visualstudio.com/License)
-    title: Visual Studio Code server for Eclipse Che - next
-    repository: https://github.com/che-incubator/che-code-server
-    firstPublicationDate: '2025-31-01'
+    title: Visual Studio Code server for Eclipse Che over SSH - latest
+    repository: https://github.com/che-incubator/che-code
+    firstPublicationDate: '2025-09-17'
     iconMediatype: image/svg+xml
     iconData: |
       <svg width="100" height="100" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -75,58 +76,59 @@ metadata:
       </svg>
 
 commands:
-  - id: inject-editor
-    apply:
-      component: editor-injector
-  - id: start-che-code-server
+  - id: start-sshd
     exec:
-      component: editor-runtime
-      commandLine: nohup /che-code-server/entrypoint-volume.sh > /che-code-server/entrypoint-volume.log
-        2>&1 &
-
+      component: che-code-sshd
+      commandLine: ( /sshd/sshd.start & )
 events:
-  preStart:
-    - inject-editor
   postStart:
-    - start-che-code-server
+    - start-sshd
 
 components:
-  - name: che-code-server
-    volume: {}
-  - name: editor-injector
+
+  - name: che-code-sshd-page
     container:
-      image: quay.io/che-incubator/che-code-server:next
-      command:
-        - /entrypoint-init-container.sh
-      volumeMounts:
-        - name: che-code-server
-          path: /che-code-server
+      image: quay.io/che-incubator/che-code-sshd:7.126.0
       memoryLimit: 256Mi
       memoryRequest: 32Mi
       cpuLimit: 500m
       cpuRequest: 30m
-  - name: editor-runtime
-    container:
-      image: quay.io/devfile/universal-developer-image:latest
-      memoryLimit: 6144Mi
-      memoryRequest: 2048Mi
-      cpuLimit: 2000m
-      cpuRequest: 1500m
-      volumeMounts:
-        - name: che-code-server
-          path: /che-code-server
+      command:
+        - sh
+        - -c
+        - "/sshd-staging/sshd.init"
       endpoints:
-        - name: che-code-server
+        - name: che-code-sshd
           attributes:
             type: main
-            cookiesAuthEnabled: true
             discoverable: false
             urlRewriteSupported: true
           targetPort: 3400
           exposure: public
           secure: true
           protocol: https
+      volumeMounts:
+        - name: sshd-folder
+          path: /sshd
     attributes:
-      app.kubernetes.io/component: editor-runtime
+      app.kubernetes.io/component: che-code-sshd-page
+      app.kubernetes.io/part-of: che-code-server.eclipse.org
+
+  - name: che-code-sshd
+    container:
+      image: registry.access.redhat.com/ubi9-minimal:9.7
+      memoryLimit: 4096Mi
+      memoryRequest: 256Mi
+      cpuLimit: 1000m
+      cpuRequest: 500m
+      volumeMounts:
+        - name: sshd-folder
+          path: /sshd
+    attributes:
+      app.kubernetes.io/component: che-code-sshd
       app.kubernetes.io/part-of: che-code-server.eclipse.org
       controller.devfile.io/container-contribution: true
+
+  - name: sshd-folder
+    volume: {}
+
