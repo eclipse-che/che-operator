@@ -38,13 +38,7 @@ func (r *WorkspaceBaseDomainReconciler) Reconcile(cheCtx *chetypes.CheContext) (
 	if err != nil {
 		return reconcile.Result{},
 			false,
-			fmt.Errorf("failed to discover Workspace base domain: %w", err)
-	}
-
-	if domain == "" {
-		return reconcile.Result{},
-			false,
-			errors.New("failed to discover Workspace base domain")
+			fmt.Errorf("failed to discover workspace base domain: %w", err)
 	}
 
 	cheCtx.CheCluster.Status.WorkspaceBaseDomain = domain
@@ -68,19 +62,27 @@ func (r *WorkspaceBaseDomainReconciler) discover(cheCtx *chetypes.CheContext) (s
 		return domain, nil
 	}
 
-	if infrastructure.IsOpenShift() {
-		ingressConfig := &configv1.Ingress{}
-		exists, err := resources.IngressConfig.Get(cheCtx, ingressConfig)
-		if err != nil {
-			return "", err
-		}
-		if !exists {
-			return "", fmt.Errorf("failed to find IngressConfig %s", resources.IngressConfigResourceName)
-		}
+	if !infrastructure.IsOpenShift() {
+		return "", errors.New("spec.networking.domain must be set on Kubernetes")
+	}
 
-		// The OpenShift router generates default Route hosts from spec.appsDomain
-		// when it is set, falling back to spec.domain otherwise.
-		domain = utils.ValueOrDef(ingressConfig.Spec.AppsDomain, ingressConfig.Spec.Domain)
+	ingressConfig := &configv1.Ingress{}
+	exists, err := resources.IngressConfig.Get(cheCtx, ingressConfig)
+	if err != nil {
+		return "", err
+	}
+	if !exists {
+		return "", fmt.Errorf("failed to find Ingress %s (config.openshift.io/v1)", resources.IngressConfigResourceName)
+	}
+
+	// The OpenShift router generates default Route hosts from spec.appsDomain
+	// when it is set, falling back to spec.domain otherwise.
+	domain = utils.ValueOrDef(ingressConfig.Spec.AppsDomain, ingressConfig.Spec.Domain)
+	if domain == "" {
+		return "", fmt.Errorf(
+			"both spec.appsDomain and spec.domain are empty in Ingress %s (config.openshift.io/v1)",
+			resources.IngressConfigResourceName,
+		)
 	}
 
 	return domain, nil

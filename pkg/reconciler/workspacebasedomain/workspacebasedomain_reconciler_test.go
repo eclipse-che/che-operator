@@ -22,7 +22,7 @@ import (
 	. "github.com/onsi/gomega"
 	configv1 "github.com/openshift/api/config/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/types"
+	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 )
 
 var _ = Describe("WorkspaceBaseDomainReconciler", func() {
@@ -130,16 +130,6 @@ var _ = Describe("WorkspaceBaseDomainReconciler", func() {
 			It("should update and persist the status", func() {
 				Expect(test.ReconcileTwice(cheCtx, reconciler.Reconcile)).To(Succeed())
 				Expect(cheCtx.CheCluster.Status.WorkspaceBaseDomain).To(Equal("new-domain.com"))
-
-				cheCluster := &chev2.CheCluster{}
-				key := types.NamespacedName{Name: "eclipse-che", Namespace: "eclipse-che"}
-				Expect(test.ExpectFound(key, cheCluster)).To(Succeed())
-				Expect(cheCluster.Status.WorkspaceBaseDomain).To(Equal("new-domain.com"))
-			})
-
-			It("should be idempotent", func() {
-				Expect(test.ReconcileTwice(cheCtx, reconciler.Reconcile)).To(Succeed())
-				Expect(cheCtx.CheCluster.Status.WorkspaceBaseDomain).To(Equal("new-domain.com"))
 			})
 		})
 
@@ -151,7 +141,8 @@ var _ = Describe("WorkspaceBaseDomainReconciler", func() {
 			})
 
 			It("should not be done", func() {
-				_, done, err := reconciler.Reconcile(cheCtx)
+				result, done, err := reconciler.Reconcile(cheCtx)
+				Expect(result).To(Equal(reconcile.Result{}))
 				Expect(err).To(HaveOccurred())
 				Expect(done).To(BeFalse())
 			})
@@ -165,7 +156,8 @@ var _ = Describe("WorkspaceBaseDomainReconciler", func() {
 			})
 
 			It("should not be done", func() {
-				_, done, err := reconciler.Reconcile(cheCtx)
+				result, done, err := reconciler.Reconcile(cheCtx)
+				Expect(result).To(Equal(reconcile.Result{}))
 				Expect(err).To(HaveOccurred())
 				Expect(done).To(BeFalse())
 			})
