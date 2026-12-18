@@ -137,6 +137,28 @@ func IsClusterProxy(ctx context.Context, cl client.Client, obj client.Object) (b
 	}
 }
 
+// IsClusterIngressConfig detects whether given object is the cluster-scoped Ingress configuration
+// (config.openshift.io/v1), which defines the default domain for Routes.
+// If so, returns the reconcile request for the CheCluster.
+func IsClusterIngressConfig(ctx context.Context, cl client.Client, obj client.Object) (bool, ctrl.Request) {
+	if obj.GetName() != resources.IngressConfigResourceName {
+		// only the 'cluster' Ingress config is relevant, ignore others
+		return false, ctrl.Request{}
+	}
+
+	checluster, _ := resources.CheCluster.Find(ctx, cl)
+	if checluster == nil {
+		return false, ctrl.Request{}
+	}
+
+	return true, ctrl.Request{
+		NamespacedName: types.NamespacedName{
+			Namespace: checluster.Namespace,
+			Name:      checluster.Name,
+		},
+	}
+}
+
 // isEclipseCheRelatedObj indicates if there is an object in a che namespace with the labels:
 // - 'app.kubernetes.io/part-of=che.eclipse.org'
 // - 'app.kubernetes.io/instance=che'

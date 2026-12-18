@@ -197,6 +197,33 @@ var _ = Describe("WorkspaceBaseDomainReconciler", func() {
 			})
 		})
 
+		When("the Ingress config has the apps domain set", func() {
+			BeforeEach(func() {
+				test.StartOn(infrastructure.OpenShiftV4)
+
+				cheCtx = test.NewCheContextBuilder().
+					WithObjects(&configv1.Ingress{
+						TypeMeta: metav1.TypeMeta{
+							Kind:       "Ingress",
+							APIVersion: configv1.GroupVersion.String(),
+						},
+						ObjectMeta: metav1.ObjectMeta{
+							Name: resources.IngressConfigResourceName,
+						},
+						Spec: configv1.IngressSpec{
+							Domain:     "apps.cluster.example.com",
+							AppsDomain: "apps.custom.example.com",
+						},
+					}).
+					Build()
+			})
+
+			It("should prefer the apps domain over the domain", func() {
+				Expect(test.ReconcileTwice(cheCtx, reconciler.Reconcile)).To(Succeed())
+				Expect(cheCtx.CheCluster.Status.WorkspaceBaseDomain).To(Equal("apps.custom.example.com"))
+			})
+		})
+
 		When("both the Ingress config and the extra property are available", func() {
 			BeforeEach(func() {
 				test.StartOn(infrastructure.OpenShiftV4)

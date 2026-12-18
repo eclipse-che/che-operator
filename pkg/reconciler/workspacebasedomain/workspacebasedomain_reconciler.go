@@ -78,7 +78,9 @@ func (r *WorkspaceBaseDomainReconciler) discover(cheCtx *chetypes.CheContext) (s
 			return "", fmt.Errorf("failed to find IngressConfig %s", resources.IngressConfigResourceName)
 		}
 
-		domain = ingressConfig.Spec.Domain
+		// The OpenShift router generates default Route hosts from spec.appsDomain
+		// when it is set, falling back to spec.domain otherwise.
+		domain = utils.ValueOrDef(ingressConfig.Spec.AppsDomain, ingressConfig.Spec.Domain)
 	}
 
 	return domain, nil

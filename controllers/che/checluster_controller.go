@@ -205,6 +205,17 @@ func (r *CheClusterReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		return []reconcile.Request{}
 	}
 
+	var toClusterIngressConfigRequestMapper handler.MapFunc = func(
+		ctx context.Context,
+		obj client.Object,
+	) []reconcile.Request {
+		isClusterIngressConfig, reconcileRequest := IsClusterIngressConfig(ctx, r.clusterAPI.Client, obj)
+		if isClusterIngressConfig {
+			return []reconcile.Request{reconcileRequest}
+		}
+		return []reconcile.Request{}
+	}
+
 	bld := ctrl.NewControllerManagedBy(mgr).
 		For(&chev2.CheCluster{}).
 		Owns(&corev1.Service{}).
@@ -244,6 +255,11 @@ func (r *CheClusterReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		bld.Owns(&routev1.Route{})
 		bld.Watches(&configv1.Proxy{},
 			handler.EnqueueRequestsFromMapFunc(toClusterProxyRequestMapper),
+		)
+		// Reconcile when the cluster Ingress config changes (spec.appsDomain is mutable),
+		// so that the autodetected workspace base domain is updated.
+		bld.Watches(&configv1.Ingress{},
+			handler.EnqueueRequestsFromMapFunc(toClusterIngressConfigRequestMapper),
 		)
 		bld.Watches(&securityv1.SecurityContextConstraints{},
 			handler.EnqueueRequestsFromMapFunc(toOperatorManagedObjRequestMapper),
