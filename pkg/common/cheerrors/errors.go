@@ -57,5 +57,8 @@ func NewNotReadyError(obj client.Object, requeueAfter time.Duration) *NotReadyEr
 }
 
 func (e *NotReadyError) Error() string {
+	if e.Namespace == "" {
+		return fmt.Sprintf("%s %s not ready", e.Kind, e.Name)
+	}
 	return fmt.Sprintf("%s %s/%s not ready", e.Kind, e.Namespace, e.Name)
 }

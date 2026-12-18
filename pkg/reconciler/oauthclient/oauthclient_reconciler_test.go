@@ -16,6 +16,7 @@ import (
 	chev2 "github.com/eclipse-che/che-operator/api/v2"
 	"github.com/eclipse-che/che-operator/pkg/common/chelabels"
 	"github.com/eclipse-che/che-operator/pkg/common/chetypes"
+	"github.com/eclipse-che/che-operator/pkg/common/constants"
 	"github.com/eclipse-che/che-operator/pkg/common/infrastructure"
 	defaults "github.com/eclipse-che/che-operator/pkg/common/operator-defaults"
 	"github.com/eclipse-che/che-operator/pkg/common/test"
@@ -146,7 +147,8 @@ var _ = Describe("OAuthClientReconciler", func() {
 						APIVersion: oauth.GroupVersion.String(),
 					},
 					ObjectMeta: metav1.ObjectMeta{
-						Name: "test",
+						Name:   "test",
+						Labels: map[string]string{constants.KubernetesPartOfLabelKey: constants.CheEclipseOrg},
 					},
 					Secret:       "existing-secret",
 					RedirectURIs: []string{"https://che-host/oauth/callback"},
@@ -183,7 +185,8 @@ var _ = Describe("OAuthClientReconciler", func() {
 						APIVersion: oauth.GroupVersion.String(),
 					},
 					ObjectMeta: metav1.ObjectMeta{
-						Name: "test",
+						Name:   "test",
+						Labels: map[string]string{constants.KubernetesPartOfLabelKey: constants.CheEclipseOrg},
 					},
 					Secret:       "existing-secret",
 					RedirectURIs: []string{"https://che-host/oauth/callback"},
@@ -217,7 +220,8 @@ var _ = Describe("OAuthClientReconciler", func() {
 						APIVersion: oauth.GroupVersion.String(),
 					},
 					ObjectMeta: metav1.ObjectMeta{
-						Name: "eclipse-che-client",
+						Name:   "eclipse-che-client",
+						Labels: map[string]string{constants.KubernetesPartOfLabelKey: constants.CheEclipseOrg},
 					},
 					Secret:       "existing-secret",
 					RedirectURIs: []string{"https://che-host/oauth/callback"},
@@ -242,7 +246,8 @@ var _ = Describe("OAuthClientReconciler", func() {
 						APIVersion: oauth.GroupVersion.String(),
 					},
 					ObjectMeta: metav1.ObjectMeta{
-						Name: "eclipse-che-client",
+						Name:   "eclipse-che-client",
+						Labels: map[string]string{constants.KubernetesPartOfLabelKey: constants.CheEclipseOrg},
 					},
 					Secret:       "secret",
 					RedirectURIs: []string{"https://che-host/oauth/callback"},
@@ -273,7 +278,8 @@ var _ = Describe("OAuthClientReconciler", func() {
 						APIVersion: oauth.GroupVersion.String(),
 					},
 					ObjectMeta: metav1.ObjectMeta{
-						Name: "test",
+						Name:   "test",
+						Labels: map[string]string{constants.KubernetesPartOfLabelKey: constants.CheEclipseOrg},
 					},
 					Secret:       "secret",
 					RedirectURIs: []string{"https://che-host/oauth/callback"},
