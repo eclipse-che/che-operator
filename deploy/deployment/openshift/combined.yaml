@@ -31104,6 +31104,16 @@ rules:
   resourceNames:
   - cluster
   resources:
+  - ingresses
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - config.openshift.io
+  resourceNames:
+  - cluster
+  resources:
   - consoles
   verbs:
   - get
