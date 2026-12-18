@@ -26,17 +26,17 @@ func NewDWOPod(namespace string, projectCloneImage string) *corev1.Pod {
 			Name:      "devworkspace-controller",
 			Namespace: namespace,
 			Labels: map[string]string{
-				constants.KubernetesNameLabelKey:   constants.DevWorkspaceControllerName,
-				constants.KubernetesPartOfLabelKey: constants.DevWorkspaceOperatorName,
+				constants.KubernetesNameLabelKey:   constants.DWOKubernetesNameLabelValue,
+				constants.KubernetesPartOfLabelKey: constants.DWOKubernetesPartOfLabelValue,
 			},
 		},
 		Spec: corev1.PodSpec{
-			ServiceAccountName: constants.DevWorkspaceServiceAccountName,
+			ServiceAccountName: constants.DWOServiceAccountName,
 			Containers: []corev1.Container{
 				{
 					Name: "devworkspace-controller",
 					Env: []corev1.EnvVar{
-						{Name: constants.DevWorkspaceProjectCloneImageEnvName, Value: projectCloneImage},
+						{Name: constants.DWOProjectCloneImageEnvName, Value: projectCloneImage},
 					},
 				},
 			},

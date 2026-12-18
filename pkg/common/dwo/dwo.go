@@ -10,16 +10,47 @@
 //   Red Hat, Inc. - initial API and implementation
 //
 
-package devworkspace
+package dwo
 
 import (
+	"context"
+	"errors"
 	"fmt"
 
 	"github.com/eclipse-che/che-operator/pkg/common/chetypes"
 	"github.com/eclipse-che/che-operator/pkg/common/constants"
+	"github.com/eclipse-che/che-operator/pkg/provision/clientwrapper"
 	corev1 "k8s.io/api/core/v1"
-	"sigs.k8s.io/controller-runtime/pkg/client"
 )
+
+// ErrMultipleOperatorNamespaces is returned when DevWorkspace Operator Pods are found
+// running in more than one namespace, which indicates an invalid deployment.
+var ErrMultipleOperatorNamespaces = errors.New("multiple DevWorkspace Operator Pods were found across different namespaces")
+
+func GetOperatorLabels() map[string]string {
+	return map[string]string{
+		constants.KubernetesNameLabelKey:   constants.DWOKubernetesNameLabelValue,
+		constants.KubernetesPartOfLabelKey: constants.DWOKubernetesPartOfLabelValue,
+	}
+}
+
+func GetOperatorNamespace(ctx context.Context, clientWrapper clientwrapper.ClientWrapper) (string, error) {
+	pods, err := GetOperatorPods(ctx, clientWrapper, "")
+	if err != nil {
+		return "", err
+	}
+
+	namespace := ""
+
+	for _, pod := range pods {
+		if namespace != "" && namespace != pod.Namespace {
+			return "", fmt.Errorf("%w: %s, %s", ErrMultipleOperatorNamespaces, namespace, pod.Namespace)
+		}
+		namespace = pod.Namespace
+	}
+
+	return namespace, nil
+}
 
 // GetProjectCloneImage returns the image of the project clone init container that the
 // DevWorkspace Operator adds to workspace pods. Unless overridden in the CheCluster, the image
@@ -34,22 +65,16 @@ func GetProjectCloneImage(cheCtx *chetypes.CheContext) (string, error) {
 		return "", nil
 	}
 
-	items, err := cheCtx.ClusterAPI.ClientWrapper.List(
-		cheCtx.Context,
-		&corev1.PodList{},
-		&client.ListOptions{LabelSelector: devWorkspaceOperatorPodSelector, Namespace: cheCtx.DWONamespace},
-	)
+	pods, err := GetOperatorPods(cheCtx.Context, cheCtx.ClusterAPI.ClientWrapper, cheCtx.DWONamespace)
 	if err != nil {
-		return "", fmt.Errorf("failed to list DevWorkspace operator pods in %s: %w", cheCtx.DWONamespace, err)
+		return "", err
 	}
 
 	// During a rolling update old and new pods coexist, so the newest active pod is used.
 	var newestPod *corev1.Pod
 
-	for _, item := range items {
-		pod, ok := item.(*corev1.Pod)
-		if !ok || !IsDevWorkspaceOperatorPod(pod) || pod.DeletionTimestamp != nil ||
-			pod.Status.Phase == corev1.PodSucceeded || pod.Status.Phase == corev1.PodFailed {
+	for _, pod := range pods {
+		if pod.DeletionTimestamp != nil || pod.Status.Phase == corev1.PodSucceeded || pod.Status.Phase == corev1.PodFailed {
 			continue
 		}
 
@@ -64,7 +89,7 @@ func GetProjectCloneImage(cheCtx *chetypes.CheContext) (string, error) {
 
 	for _, container := range newestPod.Spec.Containers {
 		for _, env := range container.Env {
-			if env.Name == constants.DevWorkspaceProjectCloneImageEnvName && env.Value != "" {
+			if env.Name == constants.DWOProjectCloneImageEnvName && env.Value != "" {
 				return env.Value, nil
 			}
 		}

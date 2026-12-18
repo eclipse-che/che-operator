@@ -269,7 +269,7 @@ func newDevWorkspaceOperatorWebhookServerPod() *corev1.Pod {
 			Namespace: "devworkspace-controller",
 			Labels: map[string]string{
 				constants.KubernetesNameLabelKey:   "devworkspace-webhook-server",
-				constants.KubernetesPartOfLabelKey: constants.DevWorkspaceOperatorName,
+				constants.KubernetesPartOfLabelKey: constants.DWOKubernetesPartOfLabelValue,
 			},
 		},
 	}

@@ -15,7 +15,6 @@ package che
 import (
 	"context"
 	"errors"
-	"fmt"
 	"time"
 
 	"github.com/eclipse-che/che-operator/pkg/common/cheerrors"
@@ -23,13 +22,13 @@ import (
 	"github.com/eclipse-che/che-operator/pkg/common/clusterapi"
 	"github.com/eclipse-che/che-operator/pkg/common/constants"
 	"github.com/eclipse-che/che-operator/pkg/deploy/metrics"
-	"github.com/eclipse-che/che-operator/pkg/deploy/rbac"
 	"github.com/eclipse-che/che-operator/pkg/provision/resources"
 	"github.com/eclipse-che/che-operator/pkg/reconciler"
 	"github.com/eclipse-che/che-operator/pkg/reconciler/agentsandbox"
 	"github.com/eclipse-che/che-operator/pkg/reconciler/consolelink"
 	containercapabilities "github.com/eclipse-che/che-operator/pkg/reconciler/container-capabilities"
 	"github.com/eclipse-che/che-operator/pkg/reconciler/dashboard"
+	dwonamespace "github.com/eclipse-che/che-operator/pkg/reconciler/dwo-namespace"
 	editorsdefinitions "github.com/eclipse-che/che-operator/pkg/reconciler/editors-definitions"
 	"github.com/eclipse-che/che-operator/pkg/reconciler/labelbackfill"
 	"github.com/eclipse-che/che-operator/pkg/reconciler/networkpolicy"
@@ -90,6 +89,10 @@ func NewReconciler(namespace string) *CheClusterReconciler {
 	reconcilerManager := reconciler.NewReconcilerManager()
 
 	// order does matter
+
+	// must be first: populates cheCtx.DWONamespace used by subsequent reconcilers
+	reconcilerManager.AddReconciler(dwonamespace.NewReconciler())
+
 	reconcilerManager.AddReconciler(labelbackfill.NewReconciler())
 	reconcilerManager.AddReconciler(specmigration.NewReconciler())
 	reconcilerManager.AddReconciler(proxyconfig.NewReconciler())
@@ -103,7 +106,7 @@ func NewReconciler(namespace string) *CheClusterReconciler {
 	reconcilerManager.AddReconciler(tls.NewCertificatesReconciler())
 
 	reconcilerManager.AddReconciler(devworkspace.NewDevWorkspaceConfigReconciler())
-	reconcilerManager.AddReconciler(rbac.NewGatewayPermissionsReconciler())
+	reconcilerManager.AddReconciler(gateway.NewGatewayPermissionsReconciler())
 	reconcilerManager.AddReconciler(&networkpolicy.NetworkPoliciesReconciler{})
 	reconcilerManager.AddReconciler(server.NewBaseDomainReconciler())
 	if infrastructure.IsOpenShiftOAuthEnabled() {
@@ -325,15 +328,6 @@ func (r *CheClusterReconciler) Reconcile(ctx context.Context, req ctrl.Request) 
 		return ctrl.Result{}, err
 	}
 
-	cheCtx.DWONamespace, err = devworkspace.GetDevWorkspaceOperatorNamespace(ctx, cheCtx.ClusterAPI.ClientWrapper)
-	if err != nil {
-		return ctrl.Result{}, fmt.Errorf("failed to get DevWorkspaceOperator namespace: %w", err)
-	}
-	if cheCtx.DWONamespace == "" {
-		r.Log.Info("DevWorkspaceOperator namespace not found, requeuing.")
-		return ctrl.Result{RequeueAfter: 10 * time.Second}, nil
-	}
-
 	result, done, recErr := r.reconcilerManager.ReconcileAll(cheCtx)
 	if recErr != nil {
 		if retryErr, ok := errors.AsType[*cheerrors.RetryError](recErr); ok {
@@ -345,7 +339,7 @@ func (r *CheClusterReconciler) Reconcile(ctx context.Context, req ctrl.Request) 
 			recErr = nil
 			result = ctrl.Result{RequeueAfter: utils.ValueOrDef(retryErr.RequeueAfter, time.Second)}
 		} else if notReadyErr, ok := errors.AsType[*cheerrors.NotReadyError](recErr); ok {
-			r.Log.Info(notReadyErr.Error())
+			r.Log.Info(notReadyErr.Message)
 
 			// A resource being not ready is not a failure but a normal part of provisioning.
 			// Error message or reason are not set
