@@ -31,6 +31,7 @@ import (
 	containercapabilities "github.com/eclipse-che/che-operator/pkg/reconciler/container-capabilities"
 	"github.com/eclipse-che/che-operator/pkg/reconciler/dashboard"
 	editorsdefinitions "github.com/eclipse-che/che-operator/pkg/reconciler/editors-definitions"
+	"github.com/eclipse-che/che-operator/pkg/reconciler/endpoint"
 	"github.com/eclipse-che/che-operator/pkg/reconciler/labelbackfill"
 	"github.com/eclipse-che/che-operator/pkg/reconciler/networkpolicy"
 	pluginregistry "github.com/eclipse-che/che-operator/pkg/reconciler/plugin-registry"
@@ -96,7 +97,7 @@ func NewReconciler(namespace string) *CheClusterReconciler {
 
 	// we have to expose che endpoint independently of syncing other server
 	// resources since che host is used for dashboard deployment and che config map
-	reconcilerManager.AddReconciler(server.NewCheHostReconciler())
+	reconcilerManager.AddReconciler(endpoint.NewReconciler())
 	// detect whether a self-signed certificate is used right after the che endpoint
 	// is exposed since the che route/ingress is used to get the certificates chain
 	reconcilerManager.AddReconciler(selfsignedcert.NewReconciler())
