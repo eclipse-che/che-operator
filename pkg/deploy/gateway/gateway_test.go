@@ -28,6 +28,7 @@ import (
 	"github.com/eclipse-che/che-operator/pkg/common/chetypes"
 	"github.com/eclipse-che/che-operator/pkg/common/constants"
 	defaults "github.com/eclipse-che/che-operator/pkg/common/operator-defaults"
+	oauth "github.com/openshift/api/oauth/v1"
 	"github.com/stretchr/testify/assert"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -53,7 +54,7 @@ var (
 func TestSyncAllToCluster(t *testing.T) {
 	test.StartOn(infrastructure.OpenShiftV4)
 
-	cheCtx := test.NewCheContextBuilder().Build()
+	cheCtx := test.NewCheContextBuilder().WithObjects(newTestOAuthClient()).Build()
 
 	done, err := SyncGatewayToCluster(cheCtx, readFile)
 	assert.True(t, done)
@@ -81,7 +82,7 @@ func TestSyncAllToCluster(t *testing.T) {
 func TestNativeUserGateway(t *testing.T) {
 	test.StartOn(infrastructure.OpenShiftV4)
 
-	cheCtx := test.NewCheContextBuilder().Build()
+	cheCtx := test.NewCheContextBuilder().WithObjects(newTestOAuthClient()).Build()
 
 	done, err := SyncGatewayToCluster(cheCtx, readFile)
 	assert.True(t, done)
@@ -130,16 +131,18 @@ func TestOauthProxyConfigUnauthorizedPaths(t *testing.T) {
 		test.StartOn(infrastructure.OpenShiftV4)
 
 		cheCtx := test.NewCheContextBuilder().WithCheCluster(&chev2.CheCluster{
-			ObjectMeta: metav1.ObjectMeta{Name: "eclipse-che"},
+			ObjectMeta: metav1.ObjectMeta{Name: "eclipse-che", Namespace: "eclipse-che"},
 			Spec: chev2.CheClusterSpec{
 				Components: chev2.CheClusterComponents{
 					PluginRegistry: chev2.PluginRegistry{
 						DisableInternalRegistry: true,
 					},
 				}},
-		}).Build()
+		}).WithObjects(newTestOAuthClient()).Build()
 
-		configmap := getGatewayOauthProxyConfigSpec(cheCtx, "blabol")
+		configmap, err := getGatewayOauthProxyConfigSpec(cheCtx, "blabol")
+		assert.NoError(t, err)
+
 		config := configmap.Data["oauth-proxy.cfg"]
 		if !strings.Contains(config, "skip_auth_regex = \"^/$|^/f$|/healthz$|^/dashboard/static/preload|^/dashboard/assets/branding/loader.svg$\"") {
 			t.Errorf("oauth config shold not contain any skip auth when both registries are external")
@@ -150,7 +153,7 @@ func TestOauthProxyConfigUnauthorizedPaths(t *testing.T) {
 		test.StartOn(infrastructure.OpenShiftV4)
 
 		cheCtx := test.NewCheContextBuilder().WithCheCluster(&chev2.CheCluster{
-			ObjectMeta: metav1.ObjectMeta{Name: "eclipse-che"},
+			ObjectMeta: metav1.ObjectMeta{Name: "eclipse-che", Namespace: "eclipse-che"},
 			Spec: chev2.CheClusterSpec{
 				Components: chev2.CheClusterComponents{
 					PluginRegistry: chev2.PluginRegistry{
@@ -158,9 +161,11 @@ func TestOauthProxyConfigUnauthorizedPaths(t *testing.T) {
 						OpenVSXURL:              ptr.To(""),
 					},
 				}},
-		}).Build()
+		}).WithObjects(newTestOAuthClient()).Build()
 
-		configmap := getGatewayOauthProxyConfigSpec(cheCtx, "blabol")
+		configmap, err := getGatewayOauthProxyConfigSpec(cheCtx, "blabol")
+		assert.NoError(t, err)
+
 		config := configmap.Data["oauth-proxy.cfg"]
 		if !strings.Contains(config, "skip_auth_regex = \"^/plugin-registry|^/$|^/f$|/healthz$|^/dashboard/static/preload|^/dashboard/assets/branding/loader.svg$\"") {
 			t.Error("oauth config should skip auth for plugin and devfile registry.", config)
@@ -170,8 +175,10 @@ func TestOauthProxyConfigUnauthorizedPaths(t *testing.T) {
 	t.Run("skip '/healthz' path", func(t *testing.T) {
 		test.StartOn(infrastructure.OpenShiftV4)
 
-		cheCtx := test.NewCheContextBuilder().Build()
-		configmap := getGatewayOauthProxyConfigSpec(cheCtx, "blabol")
+		cheCtx := test.NewCheContextBuilder().WithObjects(newTestOAuthClient()).Build()
+		configmap, err := getGatewayOauthProxyConfigSpec(cheCtx, "blabol")
+		assert.NoError(t, err)
+
 		config := configmap.Data["oauth-proxy.cfg"]
 		assert.Contains(t, config, "/healthz$")
 	})
@@ -179,8 +186,10 @@ func TestOauthProxyConfigUnauthorizedPaths(t *testing.T) {
 	t.Run("skip '/f' factory path", func(t *testing.T) {
 		test.StartOn(infrastructure.OpenShiftV4)
 
-		cheCtx := test.NewCheContextBuilder().Build()
-		configmap := getGatewayOauthProxyConfigSpec(cheCtx, "blabol")
+		cheCtx := test.NewCheContextBuilder().WithObjects(newTestOAuthClient()).Build()
+		configmap, err := getGatewayOauthProxyConfigSpec(cheCtx, "blabol")
+		assert.NoError(t, err)
+
 		config := configmap.Data["oauth-proxy.cfg"]
 		// anchored, so the exemption cannot widen to e.g. "/factory"
 		assert.Contains(t, config, "|^/f$|")
@@ -190,7 +199,9 @@ func TestOauthProxyConfigUnauthorizedPaths(t *testing.T) {
 		test.StartOn(infrastructure.Kubernetes)
 
 		cheCtx := test.NewCheContextBuilder().Build()
-		configmap := getGatewayOauthProxyConfigSpec(cheCtx, "blabol")
+		configmap, err := getGatewayOauthProxyConfigSpec(cheCtx, "blabol")
+		assert.NoError(t, err)
+
 		config := configmap.Data["oauth-proxy.cfg"]
 		assert.Contains(t, config, "skip_auth_routes")
 		assert.Contains(t, config, "|^/f$|")
@@ -200,7 +211,7 @@ func TestOauthProxyConfigUnauthorizedPaths(t *testing.T) {
 		test.StartOn(infrastructure.OpenShiftV4)
 
 		cheCtx := test.NewCheContextBuilder().WithCheCluster(&chev2.CheCluster{
-			ObjectMeta: metav1.ObjectMeta{Name: "eclipse-che"},
+			ObjectMeta: metav1.ObjectMeta{Name: "eclipse-che", Namespace: "eclipse-che"},
 			Spec: chev2.CheClusterSpec{
 				Components: chev2.CheClusterComponents{
 					PluginRegistry: chev2.PluginRegistry{
@@ -210,9 +221,11 @@ func TestOauthProxyConfigUnauthorizedPaths(t *testing.T) {
 						Enable: ptr.To(true),
 					},
 				}},
-		}).Build()
+		}).WithObjects(newTestOAuthClient()).Build()
 
-		configmap := getGatewayOauthProxyConfigSpec(cheCtx, "blabol")
+		configmap, err := getGatewayOauthProxyConfigSpec(cheCtx, "blabol")
+		assert.NoError(t, err)
+
 		config := configmap.Data["oauth-proxy.cfg"]
 		assert.Contains(t, config, "^/openvsx")
 	})
@@ -409,4 +422,11 @@ func TestKubeRbacProxyLogLevelDefault(t *testing.T) {
 	containers := deployment.Spec.Template.Spec.Containers
 	assert.Equal(t, constants.GatewayAuthorizationContainerName, containers[3].Name)
 	assert.Equal(t, "--v=0", containers[3].Args[3])
+}
+
+func newTestOAuthClient() *oauth.OAuthClient {
+	return &oauth.OAuthClient{
+		ObjectMeta: metav1.ObjectMeta{Name: "eclipse-che-client"},
+		Secret:     "secret",
+	}
 }

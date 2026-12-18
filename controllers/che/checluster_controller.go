@@ -32,6 +32,7 @@ import (
 	editorsdefinitions "github.com/eclipse-che/che-operator/pkg/reconciler/editors-definitions"
 	"github.com/eclipse-che/che-operator/pkg/reconciler/labelbackfill"
 	"github.com/eclipse-che/che-operator/pkg/reconciler/networkpolicy"
+	"github.com/eclipse-che/che-operator/pkg/reconciler/oauthclient"
 	pluginregistry "github.com/eclipse-che/che-operator/pkg/reconciler/plugin-registry"
 	"github.com/eclipse-che/che-operator/pkg/reconciler/proxyconfig"
 	"github.com/eclipse-che/che-operator/pkg/reconciler/selfsignedcert"
@@ -52,7 +53,6 @@ import (
 	"github.com/eclipse-che/che-operator/pkg/common/infrastructure"
 	"github.com/eclipse-che/che-operator/pkg/common/utils"
 	"github.com/eclipse-che/che-operator/pkg/deploy/gateway"
-	identityprovider "github.com/eclipse-che/che-operator/pkg/deploy/identity-provider"
 	"github.com/eclipse-che/che-operator/pkg/deploy/openvsx"
 	openvsxdatabase "github.com/eclipse-che/che-operator/pkg/deploy/openvsx/openvsx-database"
 	openvsxserver "github.com/eclipse-che/che-operator/pkg/deploy/openvsx/openvsx-server"
@@ -63,6 +63,7 @@ import (
 	"github.com/go-logr/logr"
 	configv1 "github.com/openshift/api/config/v1"
 	consolev1 "github.com/openshift/api/console/v1"
+	oauthv1 "github.com/openshift/api/oauth/v1"
 	routev1 "github.com/openshift/api/route/v1"
 	appsv1 "k8s.io/api/apps/v1"
 	batchv1 "k8s.io/api/batch/v1"
@@ -109,7 +110,7 @@ func NewReconciler(namespace string) *CheClusterReconciler {
 	reconcilerManager.AddReconciler(&networkpolicy.NetworkPoliciesReconciler{})
 	reconcilerManager.AddReconciler(server.NewBaseDomainReconciler())
 	if infrastructure.IsOpenShiftOAuthEnabled() {
-		reconcilerManager.AddReconciler(identityprovider.NewIdentityProviderReconciler())
+		reconcilerManager.AddReconciler(oauthclient.NewReconciler())
 	}
 	reconcilerManager.AddReconciler(pluginregistry.NewReconciler())
 	reconcilerManager.AddReconciler(openvsx.NewOpenVSXSecretReconciler())
@@ -250,6 +251,13 @@ func (r *CheClusterReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		bld.Owns(&networking.Ingress{})
 	}
 
+	if infrastructure.IsOpenShiftOAuthEnabled() {
+		bld.Watches(&oauthv1.OAuthClient{},
+			handler.EnqueueRequestsFromMapFunc(toOperatorManagedClusterObjRequestMapper),
+			builder.WithPredicates(operatorManagedClusterObjPredicates),
+		)
+	}
+
 	if infrastructure.IsConsoleLinkEnabled() {
 		bld.Watches(&consolev1.ConsoleLink{},
 			handler.EnqueueRequestsFromMapFunc(toOperatorManagedObjRequestMapper),
@@ -337,7 +345,7 @@ func (r *CheClusterReconciler) Reconcile(ctx context.Context, req ctrl.Request) 
 			recErr = nil
 			result = ctrl.Result{RequeueAfter: utils.ValueOrDef(retryErr.RequeueAfter, time.Second)}
 		} else if notReadyErr, ok := errors.AsType[*cheerrors.NotReadyError](recErr); ok {
-			r.Log.Info(notReadyErr.Message)
+			r.Log.Info(notReadyErr.Error())
 
 			// A resource being not ready is not a failure but a normal part of provisioning.
 			// Error message or reason are not set

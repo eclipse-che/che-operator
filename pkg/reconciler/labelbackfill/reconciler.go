@@ -23,7 +23,9 @@ import (
 	"github.com/eclipse-che/che-operator/pkg/common/utils"
 	"github.com/eclipse-che/che-operator/pkg/provision/clientwrapper"
 	"github.com/eclipse-che/che-operator/pkg/reconciler"
+	"github.com/eclipse-che/che-operator/pkg/reconciler/oauthclient"
 	consolev1 "github.com/openshift/api/console/v1"
+	oauth "github.com/openshift/api/oauth/v1"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/utils/ptr"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -98,6 +100,10 @@ func (r *LabelBackfillReconciler) backfillKnownObjects(cheCtx *chetypes.CheConte
 		return err
 	}
 
+	if err := r.backfillOAuthClient(cheCtx); err != nil {
+		return err
+	}
+
 	return nil
 }
 
@@ -164,6 +170,16 @@ func (r *LabelBackfillReconciler) backfillGitTrustedCertsConfigMap(cheCtx *chety
 	}
 
 	return r.backfillPartOfLabel(cheCtx, key, &corev1.ConfigMap{})
+}
+
+func (r *LabelBackfillReconciler) backfillOAuthClient(cheCtx *chetypes.CheContext) error {
+	if !infrastructure.IsOpenShiftOAuthEnabled() {
+		return nil
+	}
+
+	key := client.ObjectKey{Name: oauthclient.GetOAuthClientName(cheCtx)}
+
+	return r.backfillPartOfLabel(cheCtx, key, &oauth.OAuthClient{})
 }
 
 func (r *LabelBackfillReconciler) backfillPartOfLabel(cheCtx *chetypes.CheContext, key client.ObjectKey, obj client.Object) error {

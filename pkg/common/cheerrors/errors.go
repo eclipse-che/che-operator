@@ -48,9 +48,16 @@ type NotReadyError struct {
 func NewNotReadyError(obj client.Object, requeueAfter time.Duration) *NotReadyError {
 	kind := reflect.TypeOf(obj).Elem().Name()
 
+	var message string
+	if obj.GetNamespace() == "" {
+		message = fmt.Sprintf("%s %s not ready", kind, obj.GetName())
+	} else {
+		message = fmt.Sprintf("%s %s/%s not ready", kind, obj.GetNamespace(), obj.GetName())
+	}
+
 	return &NotReadyError{
-		Message:      fmt.Sprintf("%s %s/%s not ready", kind, obj.GetNamespace(), obj.GetName()),
 		RequeueAfter: requeueAfter,
+		Message:      message,
 	}
 }
 
