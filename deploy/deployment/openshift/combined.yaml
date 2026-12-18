@@ -30668,7 +30668,7 @@ spec:
                         description: |-
                           Defines the OIDC client id registered in the Identity Provider.
                           For OpenShift with built-in OAuth, this is the name of the `OAuthClient` resource used to set up
-                          identity federation. The `OAuthClient` is created and fully managed by the operator.
+                          identity federation. The `OAuthClient` is created and managed by the operator.
                         type: string
                       oAuthScope:
                         description: |-

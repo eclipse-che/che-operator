@@ -182,7 +182,7 @@ func GetObject(
 
 	exists, err := cw.GetIgnoreNotFound(cheCtx.Context, key, obj, opts...)
 	if err != nil {
-		return false, fmt.Errorf("failed to get %s %s: %w", clientwrapper.GetObjectType(obj), key.String(), err)
+		return false, fmt.Errorf("failed to get %s %s: %w", clientwrapper.GetObjectType(obj), formatKey(key.Namespace, key.Name), err)
 	}
 
 	return exists, nil
@@ -228,7 +228,7 @@ func Delete(
 	key := types.NamespacedName{Name: name, Namespace: namespace}
 
 	if err := cw.DeleteByKeyIgnoreNotFound(cheCtx.Context, key, obj, opts...); err != nil {
-		return fmt.Errorf("failed to delete %s %s: %w", clientwrapper.GetObjectType(obj), key.String(), err)
+		return fmt.Errorf("failed to delete %s %s: %w", clientwrapper.GetObjectType(obj), formatKey(key.Namespace, key.Name), err)
 	}
 
 	return nil
@@ -404,11 +404,19 @@ func isFieldImmutableError(err error) bool {
 }
 
 func getCreateError(obj client.Object, cause error) error {
-	return fmt.Errorf("failed to create %s %s/%s: %w", clientwrapper.GetObjectType(obj), obj.GetNamespace(), obj.GetName(), cause)
+	return fmt.Errorf("failed to create %s %s: %w", clientwrapper.GetObjectType(obj), formatKey(obj.GetNamespace(), obj.GetName()), cause)
 }
 
 func getSyncError(obj client.Object, cause error) error {
-	return fmt.Errorf("failed to sync %s %s/%s: %w", clientwrapper.GetObjectType(obj), obj.GetNamespace(), obj.GetName(), cause)
+	return fmt.Errorf("failed to sync %s %s: %w", clientwrapper.GetObjectType(obj), formatKey(obj.GetNamespace(), obj.GetName()), cause)
+}
+
+func formatKey(namespace, name string) string {
+	if namespace == "" {
+		return name
+	}
+
+	return namespace + "/" + name
 }
 
 func isCheCluster(obj client.Object) bool {

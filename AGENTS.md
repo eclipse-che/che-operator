@@ -44,7 +44,7 @@ at the first `done=false`. Registration order in `controllers/che/checluster_con
 
 ### Component Packages (`pkg/deploy/`)
 
-Each Che component has its own package under `pkg/deploy/` (e.g., `dashboard/`, `gateway/`, `postgres/`, `identity-provider/`, `server/`). Each package typically contains:
+Each Che component has its own package under `pkg/deploy/` (e.g., `gateway/`, `server/`) or `pkg/reconciler/` (e.g., `dashboard/`, `oauthclient/`, `plugin-registry/`). Each package typically contains:
 - A reconciler struct implementing `Reconcilable`
 - Kubernetes resource spec builders
 - Tests

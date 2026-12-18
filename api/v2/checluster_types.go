@@ -848,7 +848,7 @@ type Auth struct {
 	IdentityProviderURL string `json:"identityProviderURL,omitempty"`
 	// Defines the OIDC client id registered in the Identity Provider.
 	// For OpenShift with built-in OAuth, this is the name of the `OAuthClient` resource used to set up
-	// identity federation. The `OAuthClient` is created and fully managed by the operator.
+	// identity federation. The `OAuthClient` is created and managed by the operator.
 	// +optional
 	OAuthClientName string `json:"oAuthClientName,omitempty"`
 	// For OIDC, this is the client secret issued by the Identity Provider for the configured OIDC client.
