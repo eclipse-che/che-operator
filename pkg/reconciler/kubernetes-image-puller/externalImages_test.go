@@ -10,7 +10,7 @@
 //   Red Hat, Inc. - initial API and implementation
 //
 
-package imagepuller
+package kubernetesimagepuller
 
 import (
 	"fmt"

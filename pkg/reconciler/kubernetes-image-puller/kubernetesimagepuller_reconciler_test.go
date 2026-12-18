@@ -10,7 +10,7 @@
 //   Red Hat, Inc. - initial API and implementation
 //
 
-package imagepuller
+package kubernetesimagepuller
 
 import (
 	"context"
@@ -148,7 +148,7 @@ func TestImagePullerConfiguration(t *testing.T) {
 
 			cheCtx := test.NewCheContextBuilder().WithCheCluster(testCase.cheCluster).WithObjects(testCase.initObjects...).Build()
 
-			ip := &ImagePuller{
+			ip := &KubernetesImagePullerReconciler{
 				externalImages: &ExternalImagesProvider{
 					imagesFilePath: filepath.Join(os.TempDir(), externalImagesStoreFileName),
 					fetchRawDataFunc: func(url string) ([]byte, error) {
@@ -191,7 +191,7 @@ func InitCheCluster(imagePuller chev2.ImagePuller) *chev2.CheCluster {
 		},
 		Spec: chev2.CheClusterSpec{
 			Components: chev2.CheClusterComponents{
-				ImagePuller: imagePuller,
+				KubernetesImagePullerReconciler: imagePuller,
 			},
 		},
 	}
