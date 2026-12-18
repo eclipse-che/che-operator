@@ -62,7 +62,7 @@ func (c *DWONamespaceReconciler) discoverOperatorNamespace(cheCtx *chetypes.CheC
 
 	if namespace == "" {
 		return &cheerrors.NotReadyError{
-			Message:      "DevWorkspace Operator is not installed yet, waiting for it to be installed",
+			Message:      "No DevWorkspace Operator pod found, waiting",
 			RequeueAfter: 30 * time.Second,
 		}
 	}
