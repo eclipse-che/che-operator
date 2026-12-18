@@ -77,10 +77,10 @@ func openshiftOauthProxyConfig(cheCtx *chetypes.CheContext, cookieSecret string)
 	if err != nil {
 		return "", err
 	} else if !found {
-		return "", cheerrors.NewNotReadyError(
-			&oauth.OAuthClient{ObjectMeta: metav1.ObjectMeta{Name: name}},
-			5*time.Second,
-		)
+		return "", &cheerrors.NotReadyError{
+			Message:      fmt.Sprintf("OAuthClient %s not found", name),
+			RequeueAfter: 5 * time.Second,
+		}
 	}
 
 	oauthSecret := oauthClient.Secret

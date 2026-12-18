@@ -41,24 +41,26 @@ func (e *RetryError) Unwrap() error {
 }
 
 type NotReadyError struct {
-	Kind         string
-	Name         string
-	Namespace    string
+	Message      string
 	RequeueAfter time.Duration
 }
 
 func NewNotReadyError(obj client.Object, requeueAfter time.Duration) *NotReadyError {
+	kind := reflect.TypeOf(obj).Elem().Name()
+
+	var message string
+	if obj.GetNamespace() == "" {
+		message = fmt.Sprintf("%s %s not ready", kind, obj.GetName())
+	} else {
+		message = fmt.Sprintf("%s %s/%s not ready", kind, obj.GetNamespace(), obj.GetName())
+	}
+
 	return &NotReadyError{
-		Kind:         reflect.TypeOf(obj).Elem().Name(),
-		Name:         obj.GetName(),
-		Namespace:    obj.GetNamespace(),
 		RequeueAfter: requeueAfter,
+		Message:      message,
 	}
 }
 
 func (e *NotReadyError) Error() string {
-	if e.Namespace == "" {
-		return fmt.Sprintf("%s %s not ready", e.Kind, e.Name)
-	}
-	return fmt.Sprintf("%s %s/%s not ready", e.Kind, e.Namespace, e.Name)
+	return e.Message
 }
