@@ -65,9 +65,6 @@ const (
 	DefaultServerCpuRequest         = "100m"
 	DefaultServerLogLevel           = "INFO"
 	DefaultServerDebug              = false
-	DefaultServerMetricsPort        = int32(8087)
-	DefaultServerDebugPort          = int32(8000)
-	DefaultServerPort               = int32(8080)
 	DefaultProxyCredentialsSecret   = "proxy-credentials"
 	DefaultJavaOpts                 = "-XX:MaxRAMPercentage=85.0"
 	DefaultSecurityContextFsGroup   = 1724
@@ -129,7 +126,6 @@ const (
 	CheEclipseOrgNamespace                          = "che.eclipse.org/namespace"
 	CheEclipseOrgOAuthScmServer                     = "che.eclipse.org/oauth-scm-server"
 	CheEclipseOrgScmServerEndpoint                  = "che.eclipse.org/scm-server-endpoint"
-	CheEclipseOrgManagedAnnotationsDigest           = "che.eclipse.org/managed-annotations-digest"
 	CheEclipseOrgScmGitHubDisableSubdomainIsolation = "che.eclipse.org/scm-github-disable-subdomain-isolation"
 	OpenShiftIOOwningComponent                      = "openshift.io/owning-component"
 	ConfigOpenShiftIOInjectTrustedCaBundle          = "config.openshift.io/inject-trusted-cabundle"
