@@ -357,6 +357,9 @@ func getCacheFunc() (cache.NewCacheFunc, error) {
 		selectors[&configv1.Console{}] = cache.ByObject{
 			Field: fields.OneTermEqualSelector("metadata.name", resources.ConsoleResourceName),
 		}
+		selectors[&configv1.Ingress{}] = cache.ByObject{
+			Field: fields.OneTermEqualSelector("metadata.name", resources.IngressConfigResourceName),
+		}
 	}
 
 	if cheInfrastructure.IsConsoleLinkEnabled() {

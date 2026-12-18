@@ -258,6 +258,16 @@ rules:
   - apiGroups:
       - config.openshift.io
     resources:
+      - ingresses
+    resourceNames:
+      - cluster
+    verbs:
+      - get
+      - list
+      - watch
+  - apiGroups:
+      - config.openshift.io
+    resources:
       - consoles
     resourceNames:
       - cluster

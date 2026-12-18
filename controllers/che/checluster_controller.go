@@ -37,6 +37,7 @@ import (
 	"github.com/eclipse-che/che-operator/pkg/reconciler/proxyconfig"
 	"github.com/eclipse-che/che-operator/pkg/reconciler/selfsignedcert"
 	"github.com/eclipse-che/che-operator/pkg/reconciler/specmigration"
+	"github.com/eclipse-che/che-operator/pkg/reconciler/workspacebasedomain"
 	securityv1 "github.com/openshift/api/security/v1"
 	monitoringv1 "github.com/prometheus-operator/prometheus-operator/pkg/apis/monitoring/v1"
 	k8serrors "k8s.io/apimachinery/pkg/api/errors"
@@ -108,7 +109,7 @@ func NewReconciler(namespace string) *CheClusterReconciler {
 	reconcilerManager.AddReconciler(devworkspace.NewDevWorkspaceConfigReconciler())
 	reconcilerManager.AddReconciler(gateway.NewGatewayPermissionsReconciler())
 	reconcilerManager.AddReconciler(&networkpolicy.NetworkPoliciesReconciler{})
-	reconcilerManager.AddReconciler(server.NewBaseDomainReconciler())
+	reconcilerManager.AddReconciler(workspacebasedomain.NewReconciler())
 	if infrastructure.IsOpenShiftOAuthEnabled() {
 		reconcilerManager.AddReconciler(oauthclient.NewReconciler())
 	}
