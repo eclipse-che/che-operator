@@ -22,6 +22,7 @@ import (
 	. "github.com/onsi/gomega"
 	configv1 "github.com/openshift/api/config/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 )
 
@@ -49,13 +50,6 @@ var _ = Describe("WorkspaceBaseDomainReconciler", func() {
 						Spec: chev2.CheClusterSpec{
 							Networking: chev2.CheClusterSpecNetworking{
 								Domain: "my-domain.com",
-							},
-							Components: chev2.CheClusterComponents{
-								CheServer: chev2.CheServer{
-									ExtraProperties: map[string]string{
-										"CHE_INFRA_OPENSHIFT_ROUTE_HOST_DOMAIN__SUFFIX": "",
-									},
-								},
 							},
 						},
 					}).
@@ -113,13 +107,6 @@ var _ = Describe("WorkspaceBaseDomainReconciler", func() {
 						Networking: chev2.CheClusterSpecNetworking{
 							Domain: "new-domain.com",
 						},
-						Components: chev2.CheClusterComponents{
-							CheServer: chev2.CheServer{
-								ExtraProperties: map[string]string{
-									"CHE_INFRA_OPENSHIFT_ROUTE_HOST_DOMAIN__SUFFIX": "",
-								},
-							},
-						},
 					},
 				}
 				cheCluster.Status.WorkspaceBaseDomain = "old-domain.com"
@@ -129,7 +116,11 @@ var _ = Describe("WorkspaceBaseDomainReconciler", func() {
 
 			It("should update and persist the status", func() {
 				Expect(test.ReconcileTwice(cheCtx, reconciler.Reconcile)).To(Succeed())
-				Expect(cheCtx.CheCluster.Status.WorkspaceBaseDomain).To(Equal("new-domain.com"))
+
+				cheCluster := &chev2.CheCluster{}
+				key := types.NamespacedName{Name: "eclipse-che", Namespace: "eclipse-che"}
+				Expect(test.ExpectFound(key, cheCluster)).To(Succeed())
+				Expect(cheCluster.Status.WorkspaceBaseDomain).To(Equal("new-domain.com"))
 			})
 		})
 
@@ -159,6 +150,31 @@ var _ = Describe("WorkspaceBaseDomainReconciler", func() {
 				result, done, err := reconciler.Reconcile(cheCtx)
 				Expect(result).To(Equal(reconcile.Result{}))
 				Expect(err).To(HaveOccurred())
+				Expect(done).To(BeFalse())
+			})
+		})
+
+		When("the Ingress config has neither the domain nor the apps domain set", func() {
+			BeforeEach(func() {
+				test.StartOn(infrastructure.OpenShiftV4)
+
+				cheCtx = test.NewCheContextBuilder().
+					WithObjects(&configv1.Ingress{
+						TypeMeta: metav1.TypeMeta{
+							Kind:       "Ingress",
+							APIVersion: configv1.GroupVersion.String(),
+						},
+						ObjectMeta: metav1.ObjectMeta{
+							Name: resources.IngressConfigResourceName,
+						},
+					}).
+					Build()
+			})
+
+			It("should not be done", func() {
+				result, done, err := reconciler.Reconcile(cheCtx)
+				Expect(result).To(Equal(reconcile.Result{}))
+				Expect(err).To(MatchError(ContainSubstring("both spec.appsDomain and spec.domain are empty")))
 				Expect(done).To(BeFalse())
 			})
 		})
@@ -227,9 +243,6 @@ var _ = Describe("WorkspaceBaseDomainReconciler", func() {
 							Name:      "eclipse-che",
 						},
 						Spec: chev2.CheClusterSpec{
-							Networking: chev2.CheClusterSpecNetworking{
-								Domain: "",
-							},
 							Components: chev2.CheClusterComponents{
 								CheServer: chev2.CheServer{
 									ExtraProperties: map[string]string{

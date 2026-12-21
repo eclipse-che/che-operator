@@ -34,11 +34,11 @@ func NewReconciler() *WorkspaceBaseDomainReconciler {
 }
 
 func (r *WorkspaceBaseDomainReconciler) Reconcile(cheCtx *chetypes.CheContext) (reconcile.Result, bool, error) {
-	domain, err := r.discover(cheCtx)
+	domain, err := r.resolveDomain(cheCtx)
 	if err != nil {
 		return reconcile.Result{},
 			false,
-			fmt.Errorf("failed to discover workspace base domain: %w", err)
+			fmt.Errorf("failed to resolve workspace base domain: %w", err)
 	}
 
 	cheCtx.CheCluster.Status.WorkspaceBaseDomain = domain
@@ -51,7 +51,7 @@ func (r *WorkspaceBaseDomainReconciler) Finalize(_ *chetypes.CheContext) error {
 	return nil
 }
 
-func (r *WorkspaceBaseDomainReconciler) discover(cheCtx *chetypes.CheContext) (string, error) {
+func (r *WorkspaceBaseDomainReconciler) resolveDomain(cheCtx *chetypes.CheContext) (string, error) {
 	domain := utils.ValueOrDef(
 		cheCtx.CheCluster.Spec.Components.CheServer.ExtraProperties["CHE_INFRA_OPENSHIFT_ROUTE_HOST_DOMAIN__SUFFIX"],
 		cheCtx.CheCluster.Spec.Networking.Domain, // must be set for Kubernetes, validated by the CheCluster webhook
