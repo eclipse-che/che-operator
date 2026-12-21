@@ -157,6 +157,29 @@ func (k K8sClientWrapper) DeleteAllOf(
 	return k.cli.DeleteAllOf(ctx, obj, opts...)
 }
 
+func (k K8sClientWrapper) Patch(
+	ctx context.Context,
+	obj client.Object,
+	patch client.Patch,
+	opts ...client.PatchOption,
+) error {
+	defer func() {
+		// ensure GVK is set (for original object) when function returns
+		_ = k.ensureGVK(obj)
+	}()
+
+	if err := k.ensureGVK(obj); err != nil {
+		return err
+	}
+
+	if err := k.cli.Patch(ctx, obj, patch, opts...); err == nil {
+		logger.Info("Object patched", "kind", GetObjectType(obj), "namespace", obj.GetNamespace(), "name", obj.GetName())
+		return nil
+	} else {
+		return err
+	}
+}
+
 func (k K8sClientWrapper) List(ctx context.Context, list client.ObjectList, opts ...client.ListOption) ([]runtime.Object, error) {
 	err := k.cli.List(ctx, list, opts...)
 	if err != nil {

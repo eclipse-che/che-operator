@@ -10,19 +10,15 @@
 //   Red Hat, Inc. - initial API and implementation
 //
 
-package metrics
+package monitoring
 
 import (
-	"context"
 	"os"
 
 	"github.com/eclipse-che/che-operator/pkg/common/chetypes"
-	"github.com/eclipse-che/che-operator/pkg/common/diffs"
 	"github.com/eclipse-che/che-operator/pkg/common/utils"
-	"github.com/google/go-cmp/cmp"
-	"github.com/google/go-cmp/cmp/cmpopts"
+	"github.com/eclipse-che/che-operator/pkg/provision/resources"
 	monitoringv1 "github.com/prometheus-operator/prometheus-operator/pkg/apis/monitoring/v1"
-	"k8s.io/apimachinery/pkg/types"
 )
 
 const (
@@ -34,11 +30,7 @@ const (
 
 func getServiceMonitorInterval(cheCtx *chetypes.CheContext, name, namespace string) (monitoringv1.Duration, error) {
 	serviceMonitor := &monitoringv1.ServiceMonitor{}
-	exists, err := cheCtx.ClusterAPI.ClientWrapper.GetIgnoreNotFound(
-		context.TODO(),
-		types.NamespacedName{Name: name, Namespace: namespace},
-		serviceMonitor,
-	)
+	exists, err := resources.ServiceMonitor.Get(cheCtx, name, namespace, serviceMonitor)
 	if err != nil {
 		return "", err
 	}
@@ -56,11 +48,4 @@ func getOpenShiftMonitoringNamespace() string {
 
 func getPrometheusServiceAccount() string {
 	return utils.ValueOrDef(os.Getenv("CHE_OPERATOR__PROMETHEUS_SERVICE_ACCOUNT"), prometheusServiceAccount)
-}
-
-func getServiceMonitorWithIgnoredIntervalDiffs() cmp.Options {
-	return cmp.Options{
-		diffs.ServiceMonitor,
-		cmpopts.IgnoreFields(monitoringv1.Endpoint{}, "Interval"),
-	}
 }

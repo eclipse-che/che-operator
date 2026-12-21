@@ -10,19 +10,18 @@
 //   Red Hat, Inc. - initial API and implementation
 //
 
-package metrics
+package monitoring
 
 import (
 	"fmt"
 
+	"github.com/eclipse-che/che-operator/pkg/common/chelabels"
 	"github.com/eclipse-che/che-operator/pkg/common/chetypes"
 	"github.com/eclipse-che/che-operator/pkg/common/constants"
 	defaults "github.com/eclipse-che/che-operator/pkg/common/operator-defaults"
-	"github.com/eclipse-che/che-operator/pkg/deploy"
 	monitoringv1 "github.com/prometheus-operator/prometheus-operator/pkg/apis/monitoring/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 )
 
 const (
@@ -30,9 +29,9 @@ const (
 	cheServerPrometheusRoleBindingNameTemplate = "%s-prometheus"
 )
 
-type CheServerPrometheusResourceProvider struct{}
+type CheServerMonitoringResourceProvider struct{}
 
-func (r *CheServerPrometheusResourceProvider) GetPrometheusRoleBinding(cheCtx *chetypes.CheContext) (*rbacv1.RoleBinding, error) {
+func (r *CheServerMonitoringResourceProvider) BuildPrometheusRoleBinding(cheCtx *chetypes.CheContext) (*rbacv1.RoleBinding, error) {
 	roleName := fmt.Sprintf(cheServerPrometheusRoleNameTemplate, defaults.GetCheFlavor())
 	roleBindingName := fmt.Sprintf(cheServerPrometheusRoleBindingNameTemplate, defaults.GetCheFlavor())
 
@@ -44,7 +43,7 @@ func (r *CheServerPrometheusResourceProvider) GetPrometheusRoleBinding(cheCtx *c
 		ObjectMeta: metav1.ObjectMeta{
 			Namespace: cheCtx.CheCluster.Namespace,
 			Name:      roleBindingName,
-			Labels:    deploy.GetLabels(constants.MetricsComponentName),
+			Labels:    chelabels.GetStandardLabels(componentName),
 		},
 		Subjects: []rbacv1.Subject{
 			{
@@ -60,14 +59,10 @@ func (r *CheServerPrometheusResourceProvider) GetPrometheusRoleBinding(cheCtx *c
 		},
 	}
 
-	if err := controllerutil.SetControllerReference(cheCtx.CheCluster, roleBinding, cheCtx.ClusterAPI.Scheme); err != nil {
-		return nil, err
-	}
-
 	return roleBinding, nil
 }
 
-func (r *CheServerPrometheusResourceProvider) GetPrometheusRole(cheCtx *chetypes.CheContext) (*rbacv1.Role, error) {
+func (r *CheServerMonitoringResourceProvider) BuildPrometheusRole(cheCtx *chetypes.CheContext) (*rbacv1.Role, error) {
 	roleName := fmt.Sprintf(cheServerPrometheusRoleNameTemplate, defaults.GetCheFlavor())
 
 	role := &rbacv1.Role{
@@ -78,7 +73,7 @@ func (r *CheServerPrometheusResourceProvider) GetPrometheusRole(cheCtx *chetypes
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      roleName,
 			Namespace: cheCtx.CheCluster.Namespace,
-			Labels:    deploy.GetLabels(constants.MetricsComponentName),
+			Labels:    chelabels.GetStandardLabels(componentName),
 		},
 		Rules: []rbacv1.PolicyRule{
 			{
@@ -89,14 +84,10 @@ func (r *CheServerPrometheusResourceProvider) GetPrometheusRole(cheCtx *chetypes
 		},
 	}
 
-	if err := controllerutil.SetControllerReference(cheCtx.CheCluster, role, cheCtx.ClusterAPI.Scheme); err != nil {
-		return nil, err
-	}
-
 	return role, nil
 }
 
-func (r *CheServerPrometheusResourceProvider) GetServiceMonitor(cheCtx *chetypes.CheContext) (*monitoringv1.ServiceMonitor, error) {
+func (r *CheServerMonitoringResourceProvider) BuildServiceMonitor(cheCtx *chetypes.CheContext) (*monitoringv1.ServiceMonitor, error) {
 	serviceMonitorName := defaults.GetCheFlavor()
 
 	interval, err := getServiceMonitorInterval(cheCtx, serviceMonitorName, cheCtx.CheCluster.Namespace)
@@ -112,7 +103,7 @@ func (r *CheServerPrometheusResourceProvider) GetServiceMonitor(cheCtx *chetypes
 		ObjectMeta: metav1.ObjectMeta{
 			Namespace: cheCtx.CheCluster.Namespace,
 			Name:      serviceMonitorName,
-			Labels:    deploy.GetLabels(constants.MetricsComponentName),
+			Labels:    chelabels.GetStandardLabels(componentName),
 		},
 		Spec: monitoringv1.ServiceMonitorSpec{
 			Endpoints: []monitoringv1.Endpoint{
@@ -133,10 +124,6 @@ func (r *CheServerPrometheusResourceProvider) GetServiceMonitor(cheCtx *chetypes
 				},
 			},
 		},
-	}
-
-	if err := controllerutil.SetControllerReference(cheCtx.CheCluster, serviceMonitor, cheCtx.ClusterAPI.Scheme); err != nil {
-		return nil, err
 	}
 
 	return serviceMonitor, nil

@@ -159,7 +159,6 @@ const (
 	GatewayAuthorizationContainerName  = "kube-rbac-proxy"
 	KubernetesImagePullerComponentName = "kubernetes-image-puller"
 	CheCABundle                        = "ca-bundle"
-	MetricsComponentName               = "metrics"
 	WorkspacesNamespaceComponentName   = "workspaces-namespace"
 
 	// common

@@ -21,7 +21,6 @@ import (
 	"github.com/eclipse-che/che-operator/pkg/common/cheproxy"
 	"github.com/eclipse-che/che-operator/pkg/common/clusterapi"
 	"github.com/eclipse-che/che-operator/pkg/common/constants"
-	"github.com/eclipse-che/che-operator/pkg/deploy/metrics"
 	"github.com/eclipse-che/che-operator/pkg/provision/resources"
 	"github.com/eclipse-che/che-operator/pkg/reconciler"
 	"github.com/eclipse-che/che-operator/pkg/reconciler/agentsandbox"
@@ -31,6 +30,7 @@ import (
 	dwonamespace "github.com/eclipse-che/che-operator/pkg/reconciler/dwo-namespace"
 	editorsdefinitions "github.com/eclipse-che/che-operator/pkg/reconciler/editors-definitions"
 	"github.com/eclipse-che/che-operator/pkg/reconciler/labelbackfill"
+	"github.com/eclipse-che/che-operator/pkg/reconciler/monitoring"
 	"github.com/eclipse-che/che-operator/pkg/reconciler/networkpolicy"
 	"github.com/eclipse-che/che-operator/pkg/reconciler/oauthclient"
 	pluginregistry "github.com/eclipse-che/che-operator/pkg/reconciler/plugin-registry"
@@ -133,7 +133,7 @@ func NewReconciler(namespace string) *CheClusterReconciler {
 	reconcilerManager.AddReconciler(agentsandbox.NewReconciler())
 
 	if infrastructure.IsServiceMonitorEnabled() {
-		reconcilerManager.AddReconciler(metrics.NewMetricsReconciler())
+		reconcilerManager.AddReconciler(monitoring.NewMetricsReconciler())
 	}
 
 	return &CheClusterReconciler{
