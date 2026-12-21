@@ -15,8 +15,8 @@ package che
 import (
 	"github.com/eclipse-che/che-operator/pkg/common/dwo"
 	"github.com/eclipse-che/che-operator/pkg/common/utils"
-	corev1 "k8s.io/api/core/v1"
 	configv1 "github.com/openshift/api/config/v1"
+	corev1 "k8s.io/api/core/v1"
 	"sigs.k8s.io/controller-runtime/pkg/event"
 	"sigs.k8s.io/controller-runtime/pkg/predicate"
 )
