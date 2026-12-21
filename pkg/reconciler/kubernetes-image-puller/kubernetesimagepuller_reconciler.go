@@ -73,6 +73,13 @@ func (r *KubernetesImagePullerReconciler) Reconcile(cheCtx *chetypes.CheContext)
 		return reconcile.Result{}, true, nil
 	}
 
+	// The default images are collected even when the Image Puller is disabled, because the provider
+	// stores them in /tmp/external_images.txt, and admins read that file to review the images
+	// before enabling the Image Puller. A failure must not block the reconciliation here.
+	if _, err := r.getImagesProvider().Get(cheCtx); err != nil {
+		logger.Error(err, "failed to get external images")
+	}
+
 	err := r.deleteAll(cheCtx)
 	return reconcile.Result{}, err == nil, err
 }
@@ -90,12 +97,7 @@ func (r *KubernetesImagePullerReconciler) deleteAll(cheCtx *chetypes.CheContext)
 }
 
 func (r *KubernetesImagePullerReconciler) syncAll(cheCtx *chetypes.CheContext) error {
-	imageProvider := r.externalImagesProvider
-	if imageProvider == nil {
-		imageProvider = NewImagesProvider()
-	}
-
-	externalImages, err := imageProvider.Get(cheCtx)
+	externalImages, err := r.getImagesProvider().Get(cheCtx)
 	if err != nil {
 		// Previously, failures to get external images didn't block reconciliation.
 		// Actually it should not happen, because all requests go to dashboard service (not external url).
@@ -130,6 +132,14 @@ func (r *KubernetesImagePullerReconciler) syncAll(cheCtx *chetypes.CheContext) e
 	}
 
 	return resources.KubernetesImagePuller.Sync(cheCtx, kip)
+}
+
+func (r *KubernetesImagePullerReconciler) getImagesProvider() *ImagesProvider {
+	if r.externalImagesProvider != nil {
+		return r.externalImagesProvider
+	}
+
+	return NewImagesProvider()
 }
 
 func getResourceName(cheCtx *chetypes.CheContext) string {

@@ -4,6 +4,8 @@
 // available under the terms of the Eclipse Public License 2.0
 // which is available at https://www.eclipse.org/legal/epl-2.0/
 //
+// SPDX-License-Identifier: EPL-2.0
+//
 // Contributors:
 //   Red Hat, Inc. - initial API and implementation
 //
@@ -11,6 +13,7 @@
 package kubernetesimagepuller
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 
@@ -323,4 +326,43 @@ var _ = Describe("KubernetesImagePuller Reconciler", func() {
 			},
 		),
 	)
+
+	It("stores the external images when disabled", func() {
+		test.StartOn(infrastructure.OpenShiftV4)
+
+		cheCtx := test.NewCheContextBuilder().Build()
+		imagesStorePath := filepath.Join(GinkgoT().TempDir(), imagesStoreFileName)
+
+		reconciler := &KubernetesImagePullerReconciler{
+			externalImagesProvider: &ImagesProvider{
+				imagesStorePath: imagesStorePath,
+				fetchFunc: func(url string) ([]byte, error) {
+					return os.ReadFile("image-puller-resources-test/imagepuller_testcase_1.json")
+				},
+			},
+		}
+
+		Expect(test.ReconcileTwice(cheCtx, reconciler.Reconcile)).To(Succeed())
+
+		content, err := os.ReadFile(imagesStorePath)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(string(content)).NotTo(BeEmpty())
+	})
+
+	It("does not block reconciliation when disabled and external images cannot be fetched", func() {
+		test.StartOn(infrastructure.OpenShiftV4)
+
+		cheCtx := test.NewCheContextBuilder().Build()
+
+		reconciler := &KubernetesImagePullerReconciler{
+			externalImagesProvider: &ImagesProvider{
+				imagesStorePath: filepath.Join(GinkgoT().TempDir(), imagesStoreFileName),
+				fetchFunc: func(url string) ([]byte, error) {
+					return nil, fmt.Errorf("dashboard is not available")
+				},
+			},
+		}
+
+		Expect(test.ReconcileTwice(cheCtx, reconciler.Reconcile)).To(Succeed())
+	})
 })
