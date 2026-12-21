@@ -344,9 +344,6 @@ func getCacheFunc() (cache.NewCacheFunc, error) {
 		&corev1.ResourceQuota{}: {
 			Label: partOfEclipseChe,
 		},
-		&kubernetesimagepullerv1alpha1.KubernetesImagePuller{}: {
-			Label: partOfEclipseChe,
-		},
 	}
 
 	if cheInfrastructure.IsOpenShift() {
