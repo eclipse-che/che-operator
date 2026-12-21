@@ -10,7 +10,7 @@
 //   Red Hat, Inc. - initial API and implementation
 //
 
-package imagepuller
+package kubernetesimagepuller
 
 import (
 	"encoding/json"
@@ -33,31 +33,31 @@ import (
 	defaults "github.com/eclipse-che/che-operator/pkg/common/operator-defaults"
 )
 
-const externalImagesStoreFileName = "external_images.txt"
+const imagesStoreFileName = "external_images.txt"
 
-type ExternalImagesProvider struct {
+type ImagesProvider struct {
 	// Path to store retrieved external images
-	imagesFilePath string
+	imagesStorePath string
 
 	// exposed for testing purpose only, func to get content by url
-	fetchRawDataFunc func(url string) ([]byte, error)
+	fetchFunc func(url string) ([]byte, error)
 }
 
-func NewExternalImagesProvider() *ExternalImagesProvider {
-	p := &ExternalImagesProvider{
-		imagesFilePath:   filepath.Join(os.TempDir(), externalImagesStoreFileName),
-		fetchRawDataFunc: fetchRawData,
+func NewImagesProvider() *ImagesProvider {
+	p := &ImagesProvider{
+		imagesStorePath: filepath.Join(os.TempDir(), imagesStoreFileName),
+		fetchFunc:       httpGet,
 	}
 	return p
 }
 
-func (p *ExternalImagesProvider) Get(cheCtx *chetypes.CheContext) ([]string, error) {
-	images, err := p.read(cheCtx)
+func (p *ImagesProvider) Get(cheCtx *chetypes.CheContext) ([]string, error) {
+	images, err := p.collectImages(cheCtx)
 	if err != nil {
 		return []string{}, err
 	}
 
-	err = p.write(images)
+	err = p.cacheImages(images)
 	if err != nil {
 		return []string{}, err
 	}
@@ -65,7 +65,7 @@ func (p *ExternalImagesProvider) Get(cheCtx *chetypes.CheContext) ([]string, err
 	return images, nil
 }
 
-func (p *ExternalImagesProvider) read(cheCtx *chetypes.CheContext) ([]string, error) {
+func (p *ImagesProvider) collectImages(cheCtx *chetypes.CheContext) ([]string, error) {
 	editorsImages, err := p.fetchEditorImages(cheCtx)
 	if err != nil {
 		return []string{}, err
@@ -91,35 +91,35 @@ func (p *ExternalImagesProvider) read(cheCtx *chetypes.CheContext) ([]string, er
 	return images, nil
 }
 
-func (p *ExternalImagesProvider) write(images []string) error {
-	return os.WriteFile(p.imagesFilePath, []byte(strings.Join(images, "\n")), 0644)
+func (p *ImagesProvider) cacheImages(images []string) error {
+	return os.WriteFile(p.imagesStorePath, []byte(strings.Join(images, "\n")), 0644)
 }
 
 // fetchSampleImages fetches list of images from samples:
 // 1. reads list of samples from the given endpoint (json objects array)
 // 2. parses them and retrieves urls to a devfile
 // 3. read and parses devfiles (yaml) and return images
-func (p *ExternalImagesProvider) fetchSampleImages(cheCtx *chetypes.CheContext) ([]string, error) {
-	url := getDashboardSamplesInternalAPIUrl(cheCtx)
+func (p *ImagesProvider) fetchSampleImages(cheCtx *chetypes.CheContext) ([]string, error) {
+	url := getSamplesURL(cheCtx)
 
-	rawData, err := p.fetchRawDataFunc(url)
+	rawData, err := p.fetchFunc(url)
 	if err != nil {
 		return []string{}, err
 	}
 
-	urls, err := p.parseSampleURLs(rawData)
+	urls, err := p.extractDevfileURLs(rawData)
 	if err != nil {
 		return []string{}, err
 	}
 
 	sampleImages := make([]string, 0)
 	for _, url := range urls {
-		rawData, err = p.fetchRawDataFunc(url)
+		rawData, err = p.fetchFunc(url)
 		if err != nil {
 			return []string{}, err
 		}
 
-		images, err := p.parseSampleDevfile(rawData)
+		images, err := p.parseDevfileImages(rawData)
 		if err != nil {
 			return []string{}, err
 		}
@@ -130,8 +130,8 @@ func (p *ExternalImagesProvider) fetchSampleImages(cheCtx *chetypes.CheContext) 
 	return sampleImages, nil
 }
 
-// parseSampleURLs parses samples to collect urls to devfiles
-func (p *ExternalImagesProvider) parseSampleURLs(rawData []byte) ([]string, error) {
+// extractDevfileURLs parses samples to collect urls to devfiles
+func (p *ImagesProvider) extractDevfileURLs(rawData []byte) ([]string, error) {
 	if len(rawData) == 0 {
 		return []string{}, nil
 	}
@@ -158,8 +158,8 @@ func (p *ExternalImagesProvider) parseSampleURLs(rawData []byte) ([]string, erro
 	return urls, nil
 }
 
-// parseDevfiles parse sample devfile represented as yaml to collect images
-func (p *ExternalImagesProvider) parseSampleDevfile(rawData []byte) ([]string, error) {
+// parseDevfileImages parses a devfile represented as yaml to collect images
+func (p *ImagesProvider) parseDevfileImages(rawData []byte) ([]string, error) {
 	var devfile map[string]interface{}
 	if err := yaml.Unmarshal(rawData, &devfile); err != nil {
 		return []string{}, err
@@ -171,15 +171,15 @@ func (p *ExternalImagesProvider) parseSampleDevfile(rawData []byte) ([]string, e
 // fetchEditorImages fetches list of images from editors:
 // 1. reads list of devfile editors from the given endpoint (json objects array)
 // 2. parses them and return images
-func (p *ExternalImagesProvider) fetchEditorImages(cheCtx *chetypes.CheContext) ([]string, error) {
-	url := getDashboardEditorsInternalAPIUrl(cheCtx)
+func (p *ImagesProvider) fetchEditorImages(cheCtx *chetypes.CheContext) ([]string, error) {
+	url := getEditorsURL(cheCtx)
 
-	rawData, err := p.fetchRawDataFunc(url)
+	rawData, err := p.fetchFunc(url)
 	if err != nil {
 		return []string{}, err
 	}
 
-	images, err := p.parseEditor(rawData)
+	images, err := p.parseEditorDevfiles(rawData)
 	if err != nil {
 		return []string{}, err
 	}
@@ -187,8 +187,8 @@ func (p *ExternalImagesProvider) fetchEditorImages(cheCtx *chetypes.CheContext) 
 	return images, nil
 }
 
-// parseEditor parse editor devfiles represented as json array to collect images
-func (p *ExternalImagesProvider) parseEditor(rawData []byte) ([]string, error) {
+// parseEditorDevfiles parses editor devfiles represented as a json array to collect images
+func (p *ImagesProvider) parseEditorDevfiles(rawData []byte) ([]string, error) {
 	if len(rawData) == 0 {
 		return []string{}, nil
 	}
@@ -216,7 +216,7 @@ func (p *ExternalImagesProvider) parseEditor(rawData []byte) ([]string, error) {
 // and therefore are not referenced by any editor or sample devfile:
 // 1. the gateway sidecar
 // 2. the project clone init container
-func (p *ExternalImagesProvider) fetchWorkspaceInfrastructureImages(cheCtx *chetypes.CheContext) ([]string, error) {
+func (p *ImagesProvider) fetchWorkspaceInfrastructureImages(cheCtx *chetypes.CheContext) ([]string, error) {
 	gatewayImage := gateway.GetWorkspaceGatewayImage(cheCtx.CheCluster)
 
 	// Workspaces get this override applied by deploy.OverrideContainer in the routing solver.
@@ -239,7 +239,7 @@ func (p *ExternalImagesProvider) fetchWorkspaceInfrastructureImages(cheCtx *chet
 }
 
 // extractContainerImages retrieves images from container components of the devfile.
-func (p *ExternalImagesProvider) extractContainerImages(devfile map[string]interface{}) []string {
+func (p *ImagesProvider) extractContainerImages(devfile map[string]interface{}) []string {
 	devfileImages := make([]string, 0)
 
 	components, ok := devfile["components"].([]interface{})
@@ -272,15 +272,15 @@ func getDashboardBaseInternalURL(cheCtx *chetypes.CheContext) string {
 	return fmt.Sprintf("http://%s.%s.svc:8080/dashboard/api", serviceName, namespace)
 }
 
-func getDashboardEditorsInternalAPIUrl(cheCtx *chetypes.CheContext) string {
+func getEditorsURL(cheCtx *chetypes.CheContext) string {
 	return fmt.Sprintf("%s/editors", getDashboardBaseInternalURL(cheCtx))
 }
 
-func getDashboardSamplesInternalAPIUrl(cheCtx *chetypes.CheContext) string {
+func getSamplesURL(cheCtx *chetypes.CheContext) string {
 	return fmt.Sprintf("%s/airgap-sample", getDashboardBaseInternalURL(cheCtx))
 }
 
-func fetchRawData(url string) ([]byte, error) {
+func httpGet(url string) ([]byte, error) {
 	client := &http.Client{
 		Transport: &http.Transport{},
 		Timeout:   time.Second * 5,
