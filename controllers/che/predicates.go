@@ -16,6 +16,7 @@ import (
 	"github.com/eclipse-che/che-operator/pkg/common/dwo"
 	"github.com/eclipse-che/che-operator/pkg/common/utils"
 	corev1 "k8s.io/api/core/v1"
+	configv1 "github.com/openshift/api/config/v1"
 	"sigs.k8s.io/controller-runtime/pkg/event"
 	"sigs.k8s.io/controller-runtime/pkg/predicate"
 )
@@ -45,6 +46,26 @@ var devWorkspaceOperatorPodPredicates = predicate.Funcs{
 // operatorManagedClusterObjPredicates lets through only events of objects managed by the operator,
 // so that unrelated objects do not trigger a CheCluster lookup.
 var operatorManagedClusterObjPredicates = predicate.NewPredicateFuncs(IsOperatorManagedClusterObj)
+
+// clusterIngressConfigPredicates lets through only events of the cluster Ingress config
+// (config.openshift.io/v1) in which the domains used to autodetect the workspace base
+// domain change. Status-only updates (e.g. status.componentRoutes) are filtered out.
+var clusterIngressConfigPredicates = predicate.Funcs{
+	UpdateFunc: func(e event.UpdateEvent) bool {
+		oldIngress, ok := e.ObjectOld.(*configv1.Ingress)
+		if !ok {
+			return false
+		}
+
+		newIngress, ok := e.ObjectNew.(*configv1.Ingress)
+		if !ok {
+			return false
+		}
+
+		return oldIngress.Spec.Domain != newIngress.Spec.Domain ||
+			oldIngress.Spec.AppsDomain != newIngress.Spec.AppsDomain
+	},
+}
 
 // inNamespaceOrDevWorkspaceOperatorPodEventFilter lets through events of objects in the watched namespace,
 // and of the DevWorkspace Operator controller pods, which run in the DevWorkspace Operator namespace.

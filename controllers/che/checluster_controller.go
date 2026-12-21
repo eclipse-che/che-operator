@@ -260,6 +260,7 @@ func (r *CheClusterReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		// so that the autodetected workspace base domain is updated.
 		bld.Watches(&configv1.Ingress{},
 			handler.EnqueueRequestsFromMapFunc(toClusterIngressConfigRequestMapper),
+			builder.WithPredicates(clusterIngressConfigPredicates),
 		)
 		bld.Watches(&securityv1.SecurityContextConstraints{},
 			handler.EnqueueRequestsFromMapFunc(toOperatorManagedObjRequestMapper),
