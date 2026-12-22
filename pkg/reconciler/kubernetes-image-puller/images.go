@@ -51,7 +51,7 @@ func NewImagesProvider() *ImagesProvider {
 	return p
 }
 
-func (p *ImagesProvider) Get(cheCtx *chetypes.CheContext) ([]string, error) {
+func (p *ImagesProvider) CollectAndCacheImages(cheCtx *chetypes.CheContext) ([]string, error) {
 	images, err := p.collectImages(cheCtx)
 	if err != nil {
 		return []string{}, err

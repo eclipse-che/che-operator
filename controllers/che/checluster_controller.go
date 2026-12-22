@@ -354,7 +354,7 @@ func (r *CheClusterReconciler) Reconcile(ctx context.Context, req ctrl.Request) 
 	result, done, recErr := r.reconcilerManager.ReconcileAll(cheCtx)
 	if recErr != nil {
 		if retryErr, ok := errors.AsType[*cheerrors.RetryError](recErr); ok {
-			r.Log.Info("Reconcile failed with a retryable error, requeuing", "error", recErr.Error())
+			r.Log.Error(recErr, "Reconcile failed with a retryable error, requeuing")
 
 			cheCtx.CheCluster.Status.Reason = chev2.InstallOrUpdateRetrying
 			cheCtx.CheCluster.Status.Message = retryErr.Message
@@ -362,7 +362,7 @@ func (r *CheClusterReconciler) Reconcile(ctx context.Context, req ctrl.Request) 
 			recErr = nil
 			result = ctrl.Result{RequeueAfter: utils.ValueOrDef(retryErr.RequeueAfter, time.Second)}
 		} else if notReadyErr, ok := errors.AsType[*cheerrors.NotReadyError](recErr); ok {
-			r.Log.Error(notReadyErr, notReadyErr.Message)
+			r.Log.Info(notReadyErr.Error())
 
 			// A resource being not ready is not a failure but a normal part of provisioning.
 			// Error message or reason are not set

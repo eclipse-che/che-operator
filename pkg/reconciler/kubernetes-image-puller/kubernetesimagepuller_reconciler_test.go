@@ -13,6 +13,7 @@
 package kubernetesimagepuller
 
 import (
+	stderrors "errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -308,7 +309,8 @@ var _ = Describe("KubernetesImagePuller Reconciler", func() {
 
 		Expect(done).To(BeFalse())
 		Expect(result).To(Equal(reconcile.Result{}))
-		Expect(err).To(BeAssignableToTypeOf(&cheerrors.NotReadyError{}))
+		var retryErr *cheerrors.RetryError
+		Expect(stderrors.As(err, &retryErr)).To(BeTrue())
 
 		key := types.NamespacedName{Namespace: "eclipse-che", Name: "eclipse-che-image-puller"}
 		Expect(test.ExpectNotFound(key, &chev1alpha1.KubernetesImagePuller{})).To(Succeed())

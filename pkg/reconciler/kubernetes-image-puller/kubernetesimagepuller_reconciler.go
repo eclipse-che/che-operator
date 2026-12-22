@@ -13,6 +13,7 @@
 package kubernetesimagepuller
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -58,43 +59,42 @@ func NewReconciler() *KubernetesImagePullerReconciler {
 }
 
 func (r *KubernetesImagePullerReconciler) Reconcile(cheCtx *chetypes.CheContext) (reconcile.Result, bool, error) {
-	// Always collect the default images, even when spec.images is set in the CheCluster
-	// or the image puller is disabled: the list is stored in /tmp/external_images.txt,
-	// which admins read to build their own image list (see che-docs).
-	images, err := r.getImagesProvider().Get(cheCtx)
-	if err != nil {
-		// Previously, failures to get external images didn't block reconciliation.
-		// Actually it should not happen, because all requests go to dashboard service (not external url).
-		// Added a workaround env var to ignore failures in case of any possible issues.
-		ignoreGetExternalImagesFailures := os.Getenv("CHE_OPERATOR__GET_EXTERNAL_IMAGES__IGNORE_FAILURES")
-		if ignoreGetExternalImagesFailures == "true" {
-			logger.Error(err, "Failed to collect default images for Kubernetes Image Puller, continuing because CHE_OPERATOR__GET_EXTERNAL_IMAGES__IGNORE_FAILURES is set")
-		} else {
+	//images, err := r.getImagesProvider().Get(cheCtx)
+	//if err != nil {
+	//	// Previously, failures to get external images didn't block reconciliation.
+	//	// Actually it should not happen, because all requests go to dashboard service (not external url).
+	//	// Added a workaround env var to ignore failures in case of any possible issues.
+	//	ignoreGetExternalImagesFailures := os.Getenv("CHE_OPERATOR__GET_EXTERNAL_IMAGES__IGNORE_FAILURES")
+	//	if ignoreGetExternalImagesFailures == "true" {
+	//		logger.Error(err, "Failed to collect default images for Kubernetes Image Puller, continuing because CHE_OPERATOR__GET_EXTERNAL_IMAGES__IGNORE_FAILURES is set")
+	//	} else {
+	//		return reconcile.Result{}, false, err
+	//	}
+	//}
+
+	if !cheCtx.CheCluster.Spec.Components.ImagePuller.Enable {
+		if err := r.deleteAll(cheCtx); err != nil {
 			return reconcile.Result{}, false, err
 		}
 	}
 
-	if cheCtx.CheCluster.Spec.Components.ImagePuller.Enable {
-		if !infrastructure.IsKubernetesImagePullerEnabled(cheCtx.ClusterAPI.DiscoveryClient) {
-			return reconcile.Result{},
-				false,
-				&cheerrors.NotReadyError{
-					Message:      "KubernetesImagePuller operator is not installed. Install it before setting spec.components.imagePuller.enable to true.",
-					RequeueAfter: 10 * time.Second,
-				}
-		}
+	// Always collect the default images, even when spec.images is set in the CheCluster
+	// or the image puller is disabled: the list is stored in /tmp/external_images.txt,
+	// which admins read to build their own image list (see che-docs).
+	images, err := r.collectAndCacheImages(cheCtx)
+	if err != nil {
+		return reconcile.Result{}, false, err
+	}
 
+	if cheCtx.CheCluster.Spec.Components.ImagePuller.Enable {
 		if err := r.syncAll(cheCtx, images); err != nil {
 			return reconcile.Result{},
 				false,
 				fmt.Errorf("failed to reconcile KubernetesImagePuller: %w", err)
 		}
-
-		return reconcile.Result{}, true, nil
 	}
 
-	err = r.deleteAll(cheCtx)
-	return reconcile.Result{}, err == nil, err
+	return reconcile.Result{}, true, nil
 }
 
 func (r *KubernetesImagePullerReconciler) Finalize(cheCtx *chetypes.CheContext) error {
@@ -110,6 +110,13 @@ func (r *KubernetesImagePullerReconciler) deleteAll(cheCtx *chetypes.CheContext)
 }
 
 func (r *KubernetesImagePullerReconciler) syncAll(cheCtx *chetypes.CheContext, images []string) error {
+	if !infrastructure.IsKubernetesImagePullerEnabled(cheCtx.ClusterAPI.DiscoveryClient) {
+		return &cheerrors.RetryError{
+			Err:          errors.New("KubernetesImagePuller operator is not installed. Install it before setting spec.components.imagePuller.enable to true"),
+			RequeueAfter: 10 * time.Second,
+		}
+	}
+
 	kip := &chev1alpha1.KubernetesImagePuller{
 		TypeMeta: metav1.TypeMeta{
 			Kind:       "KubernetesImagePuller",
@@ -132,6 +139,23 @@ func (r *KubernetesImagePullerReconciler) syncAll(cheCtx *chetypes.CheContext, i
 	}
 
 	return resources.KubernetesImagePuller.Sync(cheCtx, kip)
+}
+
+func (r *KubernetesImagePullerReconciler) collectAndCacheImages(cheCtx *chetypes.CheContext) ([]string, error) {
+	images, err := r.getImagesProvider().CollectAndCacheImages(cheCtx)
+	if err != nil {
+		// Previously, failures to get external images didn't block reconciliation.
+		// Actually it should not happen, because all requests go to dashboard service (not external url).
+		// Added a workaround env var to ignore failures in case of any possible issues.
+		ignoreGetExternalImagesFailures := os.Getenv("CHE_OPERATOR__GET_EXTERNAL_IMAGES__IGNORE_FAILURES")
+		if ignoreGetExternalImagesFailures == "true" {
+			logger.Error(err, "Failed to collect default images for Kubernetes Image Puller, continuing because CHE_OPERATOR__GET_EXTERNAL_IMAGES__IGNORE_FAILURES is set")
+		} else {
+			return nil, err
+		}
+	}
+
+	return images, nil
 }
 
 func (r *KubernetesImagePullerReconciler) getImagesProvider() *ImagesProvider {

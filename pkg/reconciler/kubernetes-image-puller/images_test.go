@@ -69,7 +69,7 @@ var _ = Describe("ImagesProvider Get", func() {
 			cheCtx := test.NewCheContextBuilder().WithObjects(tc.initObjects...).Build()
 			cheCtx.CheCluster.Spec.DevEnvironments.GatewayContainer = tc.gatewayContainer
 
-			images, err := newImagesProvider(cheCtx, tc).Get(cheCtx)
+			images, err := newImagesProvider(cheCtx, tc).CollectAndCacheImages(cheCtx)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(images).To(Equal(tc.expectedImages))
 

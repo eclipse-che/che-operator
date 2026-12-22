@@ -48,7 +48,7 @@ metadata:
     categories: Developer Tools
     certified: "false"
     containerImage: quay.io/eclipse/che-operator:next
-    createdAt: "2026-12-22T13:48:24Z"
+    createdAt: "2026-12-22T14:45:39Z"
     description: A Kube-native development solution that delivers portable and collaborative
       developer workspaces.
     features.operators.openshift.io/cnf: "false"
@@ -72,7 +72,7 @@ metadata:
     operatorframework.io/arch.ppc64le: supported
     operatorframework.io/arch.s390x: supported
     operatorframework.io/os.linux: supported
-  name: eclipse-che.v7.127.0-1129.next
+  name: eclipse-che.v7.127.0-1130.next
   namespace: placeholder
 spec:
   apiservicedefinitions: {}
@@ -722,7 +722,7 @@ spec:
                 - get
                 - watch
                 - list
-          serviceAccountName: che-operator
+          serviz  ceAccountName: che-operator
       deployments:
         - label:
             app: che-operator
@@ -959,7 +959,7 @@ spec:
       name: openvsx
     - image: quay.io/sclorg/postgresql-16-c9s:20260319
       name: openvsx-postgres
-  version: 7.127.0-1129.next
+  version: 7.127.0-1130.next
   webhookdefinitions:
     - admissionReviewVersions:
         - v1
