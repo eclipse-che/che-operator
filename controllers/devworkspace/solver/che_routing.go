@@ -100,7 +100,7 @@ func (c *CheRoutingSolver) provisionServices(
 	routing *dwo.DevWorkspaceRouting,
 	workspaceMeta solvers.DevWorkspaceMetadata,
 ) error {
-	services, err := solvers.GetDiscoverableServicesForEndpoints(cheCtx.Context, routing.Spec.Endpoints, workspaceMeta, c.clusterAPI.NonCachingClient)
+	services, err := solvers.GetDiscoverableServicesForEndpoints(cheCtx.Context, routing.Spec.Endpoints, workspaceMeta, cheCtx.ClusterAPI.NonCachingClient)
 	if err != nil {
 		return fmt.Errorf("failed to generate discoverable Services for DevWorkspaceRouting %s/%s: %w", routing.Namespace, routing.Name, err)
 	}
