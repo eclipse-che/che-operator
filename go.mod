@@ -5,7 +5,7 @@ go 1.26.4
 require (
 	github.com/che-incubator/kubernetes-image-puller-operator v0.0.0-20261202112830-631f6b9d45c8
 	github.com/devfile/api/v2 v2.3.1-alpha.0.20261007143616-3c7e2fd6d137
-	github.com/devfile/devworkspace-operator v1.1.1
+	github.com/devfile/devworkspace-operator v0.2.1-0.20261123142434-90af0e5c81f5
 	github.com/go-logr/logr v1.4.4
 	github.com/google/go-cmp v0.7.0
 	github.com/onsi/ginkgo/v2 v2.35.0

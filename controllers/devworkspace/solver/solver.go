@@ -120,8 +120,12 @@ func (c *CheRoutingSolver) Finalize(routing *controllerv1alpha1.DevWorkspaceRout
 }
 
 // GetSpecObjects constructs cluster routing objects which should be applied on the cluster
-func (c *CheRoutingSolver) GetSpecObjects(routing *controllerv1alpha1.DevWorkspaceRouting, workspaceMeta solvers.DevWorkspaceMetadata) (solvers.RoutingObjects, error) {
-	cheCluster, err := c.getCheClusterReady()
+func (c *CheRoutingSolver) GetSpecObjects(
+	ctx context.Context,
+	routing *controllerv1alpha1.DevWorkspaceRouting,
+	workspaceMeta solvers.DevWorkspaceMetadata,
+) (solvers.RoutingObjects, error) {
+	cheCluster, err := c.getCheClusterReady(ctx)
 	if err != nil {
 		return solvers.RoutingObjects{}, err
 	}
@@ -129,7 +133,7 @@ func (c *CheRoutingSolver) GetSpecObjects(routing *controllerv1alpha1.DevWorkspa
 	cheCtx := &chetypes.CheContext{
 		CheCluster: cheCluster,
 		ClusterAPI: c.clusterAPI,
-		Context:    context.TODO(),
+		Context:    ctx,
 	}
 
 	return c.cheSpecObjects(cheCtx, routing, workspaceMeta)
@@ -146,7 +150,9 @@ func (c *CheRoutingSolver) GetExposedEndpoints(endpoints map[string]controllerv1
 
 	workspaceID := routingObj.Services[0].Labels[constants.DevWorkspaceIDLabel]
 
-	cheCluster, err := c.getCheClusterReady()
+	// The RoutingSolver interface does not provide a context for GetExposedEndpoints,
+	// so client operations on this path cannot honor caller cancellation.
+	cheCluster, err := c.getCheClusterReady(context.TODO())
 	if err != nil {
 		return nil, false, err
 	}
@@ -158,8 +164,8 @@ func isSupported(routingClass controllerv1alpha1.DevWorkspaceRoutingClass) bool 
 	return routingClass == "che"
 }
 
-func (c *CheRoutingSolver) getCheClusterReady() (*chev2.CheCluster, error) {
-	cheCluster, err := resources.CheCluster.Find(context.TODO(), c.clusterAPI.Client)
+func (c *CheRoutingSolver) getCheClusterReady(ctx context.Context) (*chev2.CheCluster, error) {
+	cheCluster, err := resources.CheCluster.Find(ctx, c.clusterAPI.Client)
 	if err != nil {
 		return nil, err
 	}

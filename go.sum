@@ -68,8 +68,8 @@ github.com/davecgh/go-spew v1.1.2-0.20180830191138-d8f796af33cc h1:U9qPSI2PIWSS1
 github.com/davecgh/go-spew v1.1.2-0.20180830191138-d8f796af33cc/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
 github.com/devfile/api/v2 v2.3.1-alpha.0.20261007143616-3c7e2fd6d137 h1:bECxO1gOSmWNjqoTv+xUWSwzXGZhnCQOSJrlIVOWtR4=
 github.com/devfile/api/v2 v2.3.1-alpha.0.20261007143616-3c7e2fd6d137/go.mod h1:t+btHuWTpDnTPPf+MM4kB34Ebp5PVmEnn/nrhQXC4IQ=
-github.com/devfile/devworkspace-operator v1.1.1 h1:VKGuNC4VbU4TfDxjYIVpu95cQaq/RX32GLXE1cE+95E=
-github.com/devfile/devworkspace-operator v1.1.1/go.mod h1:nC4GrPFBMT1kwYN1wb8teh5tlrSMqoiBtd5gyjl06tE=
+github.com/devfile/devworkspace-operator v0.2.1-0.20261123142434-90af0e5c81f5 h1:VckX2kDMIICBSbwxRqLiGjqweV8AWArFTQneBTiWQpI=
+github.com/devfile/devworkspace-operator v0.2.1-0.20261123142434-90af0e5c81f5/go.mod h1:nC4GrPFBMT1kwYN1wb8teh5tlrSMqoiBtd5gyjl06tE=
 github.com/dgryski/go-rendezvous v0.0.0-20200823014737-9f7001d12a5f h1:lO4WD4F/rVNCu3HqELle0jiPLLBs70cWOduZpkS1E78=
 github.com/dgryski/go-rendezvous v0.0.0-20200823014737-9f7001d12a5f/go.mod h1:cuUVRXasLTGF7a8hSLbxyZXjz+1KgoB3wDUb6vlszIc=
 github.com/distribution/distribution/v3 v3.1.1 h1:KUbk7C8CfaLXy8kbf/hGq9cad/wCoLB6dbWH6DMbmX0=

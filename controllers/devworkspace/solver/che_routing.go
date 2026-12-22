@@ -69,11 +69,11 @@ func (c *CheRoutingSolver) cheSpecObjects(cheCtx *chetypes.CheContext, routing *
 		return solvers.RoutingObjects{}, err
 	}
 
-	if err := c.provisionServices(&objs, cheCtx.CheCluster, routing, workspaceMeta); err != nil {
+	if err := c.provisionServices(cheCtx, &objs, routing, workspaceMeta); err != nil {
 		return solvers.RoutingObjects{}, err
 	}
 
-	if err := c.provisionRouting(&objs, cheCtx.CheCluster, routing, workspaceMeta); err != nil {
+	if err := c.provisionRouting(cheCtx, &objs, routing, workspaceMeta); err != nil {
 		return solvers.RoutingObjects{}, err
 	}
 
@@ -94,8 +94,17 @@ func (c *CheRoutingSolver) cheSpecObjects(cheCtx *chetypes.CheContext, routing *
 	return objs, nil
 }
 
-func (c *CheRoutingSolver) provisionServices(objs *solvers.RoutingObjects, cheCluster *chev2.CheCluster, routing *dwo.DevWorkspaceRouting, workspaceMeta solvers.DevWorkspaceMetadata) error {
-	objs.Services = solvers.GetDiscoverableServicesForEndpoints(routing.Spec.Endpoints, workspaceMeta)
+func (c *CheRoutingSolver) provisionServices(
+	cheCtx *chetypes.CheContext,
+	objs *solvers.RoutingObjects,
+	routing *dwo.DevWorkspaceRouting,
+	workspaceMeta solvers.DevWorkspaceMetadata,
+) error {
+	services, err := solvers.GetDiscoverableServicesForEndpoints(cheCtx.Context, routing.Spec.Endpoints, workspaceMeta, cheCtx.ClusterAPI.NonCachingClient)
+	if err != nil {
+		return fmt.Errorf("failed to generate discoverable Services for DevWorkspaceRouting %s/%s: %w", routing.Namespace, routing.Name, err)
+	}
+	objs.Services = services
 
 	commonService := &corev1.Service{
 		ObjectMeta: v1.ObjectMeta{
@@ -121,7 +130,7 @@ func (c *CheRoutingSolver) provisionServices(objs *solvers.RoutingObjects, cheCl
 	}
 	objs.Services = append(objs.Services, *commonService)
 
-	additionalLabels := dwdefaults.GetLabelsForComponent(cheCluster, "exposure")
+	additionalLabels := dwdefaults.GetLabelsForComponent(cheCtx.CheCluster, "exposure")
 
 	for i := range objs.Services {
 		// need to use a ref otherwise s would be a copy
@@ -146,9 +155,9 @@ func (c *CheRoutingSolver) provisionServices(objs *solvers.RoutingObjects, cheCl
 	return nil
 }
 
-func (c *CheRoutingSolver) provisionRouting(objs *solvers.RoutingObjects, cheCluster *chev2.CheCluster, routing *dwo.DevWorkspaceRouting, workspaceMeta solvers.DevWorkspaceMetadata) error {
+func (c *CheRoutingSolver) provisionRouting(cheCtx *chetypes.CheContext, objs *solvers.RoutingObjects, routing *dwo.DevWorkspaceRouting, workspaceMeta solvers.DevWorkspaceMetadata) error {
 	// k, now we have to create our own objects for configuring the gateway
-	configMaps, err := c.getGatewayConfigsAndFillRoutingObjects(cheCluster, workspaceMeta.DevWorkspaceId, routing, objs)
+	configMaps, err := c.getGatewayConfigsAndFillRoutingObjects(cheCtx, workspaceMeta.DevWorkspaceId, routing, objs)
 	if err != nil {
 		return err
 	}
@@ -156,7 +165,7 @@ func (c *CheRoutingSolver) provisionRouting(objs *solvers.RoutingObjects, cheClu
 	// solvers.RoutingObjects does not currently support ConfigMaps, so we have to actually create it in cluster
 	for _, cm := range configMaps {
 		if err = c.clusterAPI.ClientWrapper.Sync(
-			context.TODO(),
+			cheCtx.Context,
 			&cm,
 			&clientwrapper.SyncOptions{MergeLabels: true, MergeAnnotations: true}); err != nil {
 			return err
@@ -223,7 +232,9 @@ func (c *CheRoutingSolver) provisionPodAdditions(
 func (c *CheRoutingSolver) cheExposedEndpoints(gatewayHost string, workspaceID string, componentEndpoints map[string]dwo.EndpointList, routingObj solvers.RoutingObjects) (exposedEndpoints map[string]dwo.ExposedEndpointList, ready bool, err error) {
 	exposedEndpoints = map[string]dwo.ExposedEndpointList{}
 
-	endpointStrategy := getEndpointPathStrategy(c.clusterAPI.Client, workspaceID, routingObj.Services[0].Namespace, routingObj.Services[0].ObjectMeta.OwnerReferences[0].Name)
+	// This is reached from GetExposedEndpoints, whose RoutingSolver interface signature
+	// provides no context, so cancellation cannot be honored on this path.
+	endpointStrategy := getEndpointPathStrategy(context.TODO(), c.clusterAPI.Client, workspaceID, routingObj.Services[0].Namespace, routingObj.Services[0].ObjectMeta.OwnerReferences[0].Name)
 
 	for component, endpoints := range componentEndpoints {
 		for _, endpoint := range endpoints {
@@ -319,30 +330,30 @@ func isSecureScheme(scheme string) bool {
 	return scheme == "https" || scheme == "wss"
 }
 
-func (c *CheRoutingSolver) getGatewayConfigsAndFillRoutingObjects(cheCluster *chev2.CheCluster, workspaceID string, routing *dwo.DevWorkspaceRouting, objs *solvers.RoutingObjects) ([]corev1.ConfigMap, error) {
+func (c *CheRoutingSolver) getGatewayConfigsAndFillRoutingObjects(cheCtx *chetypes.CheContext, workspaceID string, routing *dwo.DevWorkspaceRouting, objs *solvers.RoutingObjects) ([]corev1.ConfigMap, error) {
 	restrictedAnno, setRestrictedAnno := routing.Annotations[dwconstants.DevWorkspaceRestrictedAccessAnnotation]
 
-	cmLabels := dwdefaults.AddStandardLabelsForComponent(cheCluster, "gateway-config", dwdefaults.GetGatewayWorkspaceConfigMapLabels(cheCluster))
+	cmLabels := dwdefaults.AddStandardLabelsForComponent(cheCtx.CheCluster, "gateway-config", dwdefaults.GetGatewayWorkspaceConfigMapLabels(cheCtx.CheCluster))
 	cmLabels[dwconstants.DevWorkspaceIDLabel] = workspaceID
 	if setRestrictedAnno {
 		cmLabels[dwconstants.DevWorkspaceRestrictedAccessAnnotation] = restrictedAnno
 	}
 
 	configs := make([]corev1.ConfigMap, 0)
-	endpointStrategy := getEndpointPathStrategy(c.clusterAPI.Client, workspaceID, routing.Namespace, routing.Name)
+	endpointStrategy := getEndpointPathStrategy(cheCtx.Context, c.clusterAPI.Client, workspaceID, routing.Namespace, routing.Name)
 
 	// first do routing from main che-gateway into workspace service
-	if mainWsRouteConfig, err := provisionMainWorkspaceRoute(cheCluster, routing, cmLabels, endpointStrategy); err != nil {
+	if mainWsRouteConfig, err := provisionMainWorkspaceRoute(cheCtx.CheCluster, routing, cmLabels, endpointStrategy); err != nil {
 		return nil, err
 	} else {
 		configs = append(configs, *mainWsRouteConfig)
 	}
 
 	// then expose the endpoints
-	if infraExposer, err := c.getInfraSpecificExposer(cheCluster, routing, objs, endpointStrategy); err != nil {
+	if infraExposer, err := c.getInfraSpecificExposer(cheCtx, routing, objs, endpointStrategy); err != nil {
 		return nil, err
 	} else {
-		if workspaceConfig, err := exposeAllEndpoints(cheCluster, routing, objs, infraExposer, endpointStrategy); err != nil {
+		if workspaceConfig, err := exposeAllEndpoints(cheCtx.CheCluster, routing, objs, infraExposer, endpointStrategy); err != nil {
 			return nil, err
 		} else if workspaceConfig != nil {
 			configs = append(configs, *workspaceConfig)
@@ -352,14 +363,14 @@ func (c *CheRoutingSolver) getGatewayConfigsAndFillRoutingObjects(cheCluster *ch
 	return configs, nil
 }
 
-func getEndpointPathStrategy(c client.Client, workspaceId string, namespace string, dwRoutingName string) EndpointStrategy {
+func getEndpointPathStrategy(ctx context.Context, c client.Client, workspaceId string, namespace string, dwRoutingName string) EndpointStrategy {
 	useLegacyPaths := false
-	username, err := getNormalizedUsername(c, namespace)
+	username, err := getNormalizedUsername(ctx, c, namespace)
 	if err != nil {
 		useLegacyPaths = true
 	}
 
-	dwName, err := getNormalizedWkspName(c, namespace, dwRoutingName)
+	dwName, err := getNormalizedWkspName(ctx, c, namespace, dwRoutingName)
 	if err != nil {
 		useLegacyPaths = true
 	}
@@ -377,11 +388,11 @@ func getEndpointPathStrategy(c client.Client, workspaceId string, namespace stri
 	}
 }
 
-func getNormalizedUsername(c client.Client, namespace string) (string, error) {
-	username, err := getUsernameFromNamespace(c, namespace)
+func getNormalizedUsername(ctx context.Context, c client.Client, namespace string) (string, error) {
+	username, err := getUsernameFromNamespace(ctx, c, namespace)
 
 	if err != nil {
-		username, err = getUsernameFromSecret(c, namespace)
+		username, err = getUsernameFromSecret(ctx, c, namespace)
 	}
 
 	if err != nil {
@@ -390,9 +401,9 @@ func getNormalizedUsername(c client.Client, namespace string) (string, error) {
 	return normalize(username), nil
 }
 
-func getUsernameFromSecret(c client.Client, namespace string) (string, error) {
+func getUsernameFromSecret(ctx context.Context, c client.Client, namespace string) (string, error) {
 	secret := &corev1.Secret{}
-	err := c.Get(context.TODO(), client.ObjectKey{Name: "user-profile", Namespace: namespace}, secret)
+	err := c.Get(ctx, client.ObjectKey{Name: "user-profile", Namespace: namespace}, secret)
 	if err != nil {
 		return "", err
 	}
@@ -400,9 +411,9 @@ func getUsernameFromSecret(c client.Client, namespace string) (string, error) {
 	return normalize(username), nil
 }
 
-func getUsernameFromNamespace(c client.Client, namespace string) (string, error) {
+func getUsernameFromNamespace(ctx context.Context, c client.Client, namespace string) (string, error) {
 	nsInfo := &corev1.Namespace{}
-	err := c.Get(context.TODO(), client.ObjectKey{Name: namespace}, nsInfo)
+	err := c.Get(ctx, client.ObjectKey{Name: namespace}, nsInfo)
 	if err != nil {
 		return "", err
 	}
@@ -422,9 +433,9 @@ func getUsernameFromNamespace(c client.Client, namespace string) (string, error)
 	return "", notFoundError
 }
 
-func getNormalizedWkspName(c client.Client, namespace string, routingName string) (string, error) {
+func getNormalizedWkspName(ctx context.Context, c client.Client, namespace string, routingName string) (string, error) {
 	routing := &dwo.DevWorkspaceRouting{}
-	err := c.Get(context.TODO(), client.ObjectKey{Name: routingName, Namespace: namespace}, routing)
+	err := c.Get(ctx, client.ObjectKey{Name: routingName, Namespace: namespace}, routing)
 	if err != nil {
 		return "", err
 	}
@@ -442,14 +453,14 @@ func normalize(username string) string {
 	return strings.ToLower(result)
 }
 
-func (c *CheRoutingSolver) getInfraSpecificExposer(cheCluster *chev2.CheCluster, routing *dwo.DevWorkspaceRouting, objs *solvers.RoutingObjects, endpointStrategy EndpointStrategy) (func(info *EndpointInfo) error, error) {
+func (c *CheRoutingSolver) getInfraSpecificExposer(cheCtx *chetypes.CheContext, routing *dwo.DevWorkspaceRouting, objs *solvers.RoutingObjects, endpointStrategy EndpointStrategy) (func(info *EndpointInfo) error, error) {
 	if infrastructure.IsOpenShift() {
 		exposer := &RouteExposer{}
-		if err := exposer.initFrom(context.TODO(), c.clusterAPI.Client, cheCluster, routing); err != nil {
+		if err := exposer.initFrom(cheCtx.Context, c.clusterAPI.Client, cheCtx.CheCluster, routing); err != nil {
 			return nil, err
 		}
 		return func(info *EndpointInfo) error {
-			route, err := exposer.getRouteForService(context.TODO(), info, endpointStrategy, c.clusterAPI.Client, cheCluster)
+			route, err := exposer.getRouteForService(cheCtx.Context, info, endpointStrategy, c.clusterAPI.Client, cheCtx.CheCluster)
 			if route != nil {
 				objs.Routes = append(objs.Routes, *route)
 			}
@@ -457,11 +468,11 @@ func (c *CheRoutingSolver) getInfraSpecificExposer(cheCluster *chev2.CheCluster,
 		}, nil
 	} else {
 		exposer := &IngressExposer{}
-		if err := exposer.initFrom(context.TODO(), c.clusterAPI.Client, cheCluster, routing, c.clusterAPI.Scheme); err != nil {
+		if err := exposer.initFrom(cheCtx.Context, c.clusterAPI.Client, cheCtx.CheCluster, routing, c.clusterAPI.Scheme); err != nil {
 			return nil, err
 		}
 		return func(info *EndpointInfo) error {
-			ingress := exposer.getIngressForService(info, endpointStrategy, cheCluster)
+			ingress := exposer.getIngressForService(info, endpointStrategy, cheCtx.CheCluster)
 			objs.Ingresses = append(objs.Ingresses, ingress)
 			return nil
 		}, nil
