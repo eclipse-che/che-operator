@@ -362,7 +362,7 @@ func (r *CheClusterReconciler) Reconcile(ctx context.Context, req ctrl.Request) 
 			recErr = nil
 			result = ctrl.Result{RequeueAfter: utils.ValueOrDef(retryErr.RequeueAfter, time.Second)}
 		} else if notReadyErr, ok := errors.AsType[*cheerrors.NotReadyError](recErr); ok {
-			r.Log.Info(notReadyErr.Error())
+			r.Log.Error(notReadyErr, notReadyErr.Message)
 
 			// A resource being not ready is not a failure but a normal part of provisioning.
 			// Error message or reason are not set

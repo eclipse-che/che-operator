@@ -15,11 +15,16 @@ package kubernetesimagepuller
 import (
 	"os"
 	"path/filepath"
+	"slices"
 
 	chev1alpha1 "github.com/che-incubator/kubernetes-image-puller-operator/api/v1alpha1"
+	"github.com/eclipse-che/che-operator/pkg/common/cheerrors"
+	"github.com/eclipse-che/che-operator/pkg/common/chetypes"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"k8s.io/apimachinery/pkg/api/errors"
+	fakediscovery "k8s.io/client-go/discovery/fake"
+	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	chev2 "github.com/eclipse-che/che-operator/api/v2"
 	"github.com/eclipse-che/che-operator/pkg/common/chelabels"
@@ -282,6 +287,33 @@ var _ = Describe("KubernetesImagePuller Reconciler", func() {
 		Expect(errors.IsNotFound(err)).To(BeTrue())
 	})
 
+	It("returns NotReadyError when enabled but KubernetesImagePuller operator is not installed", func() {
+		test.StartOn(infrastructure.OpenShiftV4)
+
+		cheCtx := test.NewCheContextBuilder().Build()
+		cheCtx.CheCluster.Spec.Components.ImagePuller.Enable = true
+
+		uninstallKubernetesImagePullerOperator(cheCtx)
+
+		reconciler := &KubernetesImagePullerReconciler{
+			externalImagesProvider: &ImagesProvider{
+				imagesStorePath: filepath.Join(GinkgoT().TempDir(), imagesStoreFileName),
+				fetchFunc: func(url string) ([]byte, error) {
+					return os.ReadFile("image-puller-resources-test/imagepuller_testcase_1.json")
+				},
+			},
+		}
+
+		result, done, err := reconciler.Reconcile(cheCtx)
+
+		Expect(done).To(BeFalse())
+		Expect(result).To(Equal(reconcile.Result{}))
+		Expect(err).To(BeAssignableToTypeOf(&cheerrors.NotReadyError{}))
+
+		key := types.NamespacedName{Namespace: "eclipse-che", Name: "eclipse-che-image-puller"}
+		Expect(test.ExpectNotFound(key, &chev1alpha1.KubernetesImagePuller{})).To(Succeed())
+	})
+
 	It("stores the external images when disabled", func() {
 		test.StartOn(infrastructure.OpenShiftV4)
 
@@ -304,3 +336,15 @@ var _ = Describe("KubernetesImagePuller Reconciler", func() {
 		Expect(string(content)).NotTo(BeEmpty())
 	})
 })
+
+func uninstallKubernetesImagePullerOperator(cheCtx *chetypes.CheContext) {
+	discoveryClient, ok := cheCtx.ClusterAPI.DiscoveryClient.(*fakediscovery.FakeDiscovery)
+	Expect(ok).To(BeTrue())
+
+	discoveryClient.Resources = slices.DeleteFunc(
+		slices.Clone(discoveryClient.Resources),
+		func(resources *metav1.APIResourceList) bool {
+			return resources.GroupVersion == chev1alpha1.GroupVersion.String()
+		},
+	)
+}

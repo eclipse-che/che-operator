@@ -58,6 +58,9 @@ func NewReconciler() *KubernetesImagePullerReconciler {
 }
 
 func (r *KubernetesImagePullerReconciler) Reconcile(cheCtx *chetypes.CheContext) (reconcile.Result, bool, error) {
+	// Always collect the default images, even when spec.images is set in the CheCluster
+	// or the image puller is disabled: the list is stored in /tmp/external_images.txt,
+	// which admins read to build their own image list (see che-docs).
 	images, err := r.getImagesProvider().Get(cheCtx)
 	if err != nil {
 		// Previously, failures to get external images didn't block reconciliation.
@@ -65,7 +68,7 @@ func (r *KubernetesImagePullerReconciler) Reconcile(cheCtx *chetypes.CheContext)
 		// Added a workaround env var to ignore failures in case of any possible issues.
 		ignoreGetExternalImagesFailures := os.Getenv("CHE_OPERATOR__GET_EXTERNAL_IMAGES__IGNORE_FAILURES")
 		if ignoreGetExternalImagesFailures == "true" {
-			logger.Error(err, "Failed to get external images")
+			logger.Error(err, "Failed to collect default images for Kubernetes Image Puller, continuing because CHE_OPERATOR__GET_EXTERNAL_IMAGES__IGNORE_FAILURES is set")
 		} else {
 			return reconcile.Result{}, false, err
 		}
@@ -76,7 +79,7 @@ func (r *KubernetesImagePullerReconciler) Reconcile(cheCtx *chetypes.CheContext)
 			return reconcile.Result{},
 				false,
 				&cheerrors.NotReadyError{
-					Message:      "kubernetesImagePuller operator is not installed, in order to enable the property admin should install the operator first",
+					Message:      "KubernetesImagePuller operator is not installed. Install it before setting spec.components.imagePuller.enable to true.",
 					RequeueAfter: 10 * time.Second,
 				}
 		}
