@@ -30,7 +30,7 @@ import (
 
 const testProjectCloneImage = "quay.io/devfile/project-clone:next"
 
-var _ = Describe("ImagesProvider Get", func() {
+var _ = Describe("CollectAndCacheImages", func() {
 	type testCase struct {
 		editorsFile      string
 		samplesFile      string
@@ -44,7 +44,7 @@ var _ = Describe("ImagesProvider Get", func() {
 		samplesURL := getSamplesURL(cheCtx)
 
 		return &ImagesProvider{
-			imagesStorePath: filepath.Join(os.TempDir(), imagesStoreFileName),
+			imagesStorePath: filepath.Join(GinkgoT().TempDir(), imagesStoreFileName),
 			fetchFunc: func(url string) ([]byte, error) {
 				switch url {
 				case editorsURL:
@@ -73,24 +73,33 @@ var _ = Describe("ImagesProvider Get", func() {
 			Expect(err).NotTo(HaveOccurred())
 			Expect(images).To(Equal(tc.expectedImages))
 
-			data, err := os.ReadFile(filepath.Join(os.TempDir(), imagesStoreFileName))
+			data, err := os.ReadFile(filepath.Join(GinkgoT().TempDir(), imagesStoreFileName))
 			Expect(err).NotTo(HaveOccurred())
 			Expect(string(data)).To(Equal(strings.Join(tc.expectedImages, "\n")))
 		},
 		Entry("returns editors, samples and infrastructure images",
 			testCase{
-				editorsFile:    "image-puller-resources-test/editors.json",
-				samplesFile:    "image-puller-resources-test/samples.json",
-				initObjects:    []client.Object{test.NewDWOPod("devworkspace-controller", testProjectCloneImage)},
-				expectedImages: []string{"image_1", "image_2", "image_3", testProjectCloneImage, defaults.GetGatewayImage(&chev2.CheCluster{})},
+				editorsFile: "image-puller-resources-test/editors.json",
+				samplesFile: "image-puller-resources-test/samples.json",
+				initObjects: []client.Object{test.NewDWOPod("devworkspace-controller", testProjectCloneImage)},
+				expectedImages: []string{
+					"image_1",
+					"image_2",
+					"image_3",
+					testProjectCloneImage,
+					defaults.GetGatewayImage(&chev2.CheCluster{}),
+				},
 			},
 		),
 		Entry("returns only infrastructure images when editors and samples are empty",
 			testCase{
-				editorsFile:    "image-puller-resources-test/empty.json",
-				samplesFile:    "image-puller-resources-test/empty.json",
-				initObjects:    []client.Object{test.NewDWOPod("devworkspace-controller", testProjectCloneImage)},
-				expectedImages: []string{testProjectCloneImage, defaults.GetGatewayImage(&chev2.CheCluster{})},
+				editorsFile: "image-puller-resources-test/empty.json",
+				samplesFile: "image-puller-resources-test/empty.json",
+				initObjects: []client.Object{test.NewDWOPod("devworkspace-controller", testProjectCloneImage)},
+				expectedImages: []string{
+					testProjectCloneImage,
+					defaults.GetGatewayImage(&chev2.CheCluster{}),
+				},
 			},
 		),
 		Entry("returns only the gateway image when there is no DevWorkspace Operator pod",

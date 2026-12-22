@@ -288,7 +288,7 @@ var _ = Describe("KubernetesImagePuller Reconciler", func() {
 		Expect(errors.IsNotFound(err)).To(BeTrue())
 	})
 
-	It("returns NotReadyError when enabled but KubernetesImagePuller operator is not installed", func() {
+	It("returns RetryError when enabled but KubernetesImagePuller operator is not installed", func() {
 		test.StartOn(infrastructure.OpenShiftV4)
 
 		cheCtx := test.NewCheContextBuilder().Build()
@@ -337,7 +337,113 @@ var _ = Describe("KubernetesImagePuller Reconciler", func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(string(content)).NotTo(BeEmpty())
 	})
+
+	It("succeeds when disabled and KubernetesImagePuller operator is not installed", func() {
+		test.StartOn(infrastructure.OpenShiftV4)
+
+		cheCtx := test.NewCheContextBuilder().Build()
+		uninstallKubernetesImagePullerOperator(cheCtx)
+
+		reconciler := &KubernetesImagePullerReconciler{
+			externalImagesProvider: &ImagesProvider{
+				imagesStorePath: filepath.Join(GinkgoT().TempDir(), imagesStoreFileName),
+				fetchFunc: func(url string) ([]byte, error) {
+					return os.ReadFile("image-puller-resources-test/imagepuller_testcase_1.json")
+				},
+			},
+		}
+
+		Expect(test.ReconcileTwice(cheCtx, reconciler.Reconcile)).To(Succeed())
+	})
+
+	Context("when collecting external images fails", func() {
+		key := types.NamespacedName{Namespace: "eclipse-che", Name: "eclipse-che-image-puller"}
+
+		newReconciler := func() *KubernetesImagePullerReconciler {
+			return &KubernetesImagePullerReconciler{
+				externalImagesProvider: &ImagesProvider{
+					imagesStorePath: filepath.Join(GinkgoT().TempDir(), imagesStoreFileName),
+					fetchFunc: func(url string) ([]byte, error) {
+						return nil, stderrors.New("dashboard is unavailable")
+					},
+				},
+			}
+		}
+
+		It("returns an error when failures are not ignored", func() {
+			test.StartOn(infrastructure.OpenShiftV4)
+			GinkgoT().Setenv("CHE_OPERATOR__GET_EXTERNAL_IMAGES__IGNORE_FAILURES", "false")
+
+			cheCtx := test.NewCheContextBuilder().Build()
+			cheCtx.CheCluster.Spec.Components.ImagePuller.Enable = true
+
+			_, done, err := newReconciler().Reconcile(cheCtx)
+
+			Expect(err).To(MatchError(ContainSubstring("dashboard is unavailable")))
+			Expect(done).To(BeFalse())
+			Expect(test.ExpectNotFound(key, &chev1alpha1.KubernetesImagePuller{})).To(Succeed())
+		})
+
+		It("keeps the existing images when failures are ignored", func() {
+			test.StartOn(infrastructure.OpenShiftV4)
+			GinkgoT().Setenv("CHE_OPERATOR__GET_EXTERNAL_IMAGES__IGNORE_FAILURES", "true")
+
+			cheCtx := test.NewCheContextBuilder().
+				WithObjects(newKubernetesImagePuller("existing-0=existing_image;")).
+				Build()
+			cheCtx.CheCluster.Spec.Components.ImagePuller.Enable = true
+
+			Expect(test.ReconcileTwice(cheCtx, newReconciler().Reconcile)).To(Succeed())
+
+			actualImagePuller := &chev1alpha1.KubernetesImagePuller{}
+			Expect(test.ExpectFound(key, actualImagePuller)).To(Succeed())
+			Expect(actualImagePuller.Spec.Images).To(Equal("existing-0=existing_image;"))
+		})
+
+		It("creates KubernetesImagePuller with no images when failures are ignored", func() {
+			test.StartOn(infrastructure.OpenShiftV4)
+			GinkgoT().Setenv("CHE_OPERATOR__GET_EXTERNAL_IMAGES__IGNORE_FAILURES", "true")
+
+			cheCtx := test.NewCheContextBuilder().Build()
+			cheCtx.CheCluster.Spec.Components.ImagePuller.Enable = true
+
+			Expect(test.ReconcileTwice(cheCtx, newReconciler().Reconcile)).To(Succeed())
+
+			actualImagePuller := &chev1alpha1.KubernetesImagePuller{}
+			Expect(test.ExpectFound(key, actualImagePuller)).To(Succeed())
+			Expect(actualImagePuller.Spec.Images).To(BeEmpty())
+		})
+
+		It("succeeds when disabled, KubernetesImagePuller operator is not installed and failures are ignored", func() {
+			test.StartOn(infrastructure.OpenShiftV4)
+			GinkgoT().Setenv("CHE_OPERATOR__GET_EXTERNAL_IMAGES__IGNORE_FAILURES", "true")
+
+			cheCtx := test.NewCheContextBuilder().Build()
+			uninstallKubernetesImagePullerOperator(cheCtx)
+
+			Expect(test.ReconcileTwice(cheCtx, newReconciler().Reconcile)).To(Succeed())
+		})
+	})
 })
+
+func newKubernetesImagePuller(images string) *chev1alpha1.KubernetesImagePuller {
+	return &chev1alpha1.KubernetesImagePuller{
+		TypeMeta: metav1.TypeMeta{
+			APIVersion: chev1alpha1.GroupVersion.String(),
+			Kind:       "KubernetesImagePuller",
+		},
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      "eclipse-che-image-puller",
+			Namespace: "eclipse-che",
+			Labels:    chelabels.GetStandardLabels(componentName),
+		},
+		Spec: chev1alpha1.KubernetesImagePullerSpec{
+			DeploymentName: defaultDeploymentName,
+			ConfigMapName:  defaultConfigMapName,
+			Images:         images,
+		},
+	}
+}
 
 func uninstallKubernetesImagePullerOperator(cheCtx *chetypes.CheContext) {
 	discoveryClient, ok := cheCtx.ClusterAPI.DiscoveryClient.(*fakediscovery.FakeDiscovery)

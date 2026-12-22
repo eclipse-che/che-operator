@@ -55,3 +55,12 @@ func (h *kubernetesImagePullerHandler) Delete(cheCtx *chetypes.CheContext, name 
 		&chev1alpha1.KubernetesImagePuller{},
 	)
 }
+
+func (h *kubernetesImagePullerHandler) Get(cheCtx *chetypes.CheContext, name string, namespace string, imagePuller *chev1alpha1.KubernetesImagePuller) (bool, error) {
+	return syncher.GetObject(
+		cheCtx,
+		name,
+		namespace,
+		imagePuller,
+	)
+}

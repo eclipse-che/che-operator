@@ -354,7 +354,7 @@ func (r *CheClusterReconciler) Reconcile(ctx context.Context, req ctrl.Request) 
 	result, done, recErr := r.reconcilerManager.ReconcileAll(cheCtx)
 	if recErr != nil {
 		if retryErr, ok := errors.AsType[*cheerrors.RetryError](recErr); ok {
-			r.Log.Error(recErr, "Reconcile failed with a retryable error, requeuing")
+			r.Log.Info("Reconcile failed with a retryable error, requeuing", "error", recErr.Error())
 
 			cheCtx.CheCluster.Status.Reason = chev2.InstallOrUpdateRetrying
 			cheCtx.CheCluster.Status.Message = retryErr.Message

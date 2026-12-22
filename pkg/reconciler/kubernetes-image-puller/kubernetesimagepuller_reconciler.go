@@ -13,7 +13,6 @@
 package kubernetesimagepuller
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -59,19 +58,6 @@ func NewReconciler() *KubernetesImagePullerReconciler {
 }
 
 func (r *KubernetesImagePullerReconciler) Reconcile(cheCtx *chetypes.CheContext) (reconcile.Result, bool, error) {
-	//images, err := r.getImagesProvider().Get(cheCtx)
-	//if err != nil {
-	//	// Previously, failures to get external images didn't block reconciliation.
-	//	// Actually it should not happen, because all requests go to dashboard service (not external url).
-	//	// Added a workaround env var to ignore failures in case of any possible issues.
-	//	ignoreGetExternalImagesFailures := os.Getenv("CHE_OPERATOR__GET_EXTERNAL_IMAGES__IGNORE_FAILURES")
-	//	if ignoreGetExternalImagesFailures == "true" {
-	//		logger.Error(err, "Failed to collect default images for Kubernetes Image Puller, continuing because CHE_OPERATOR__GET_EXTERNAL_IMAGES__IGNORE_FAILURES is set")
-	//	} else {
-	//		return reconcile.Result{}, false, err
-	//	}
-	//}
-
 	if !cheCtx.CheCluster.Spec.Components.ImagePuller.Enable {
 		if err := r.deleteAll(cheCtx); err != nil {
 			return reconcile.Result{}, false, err
@@ -109,10 +95,11 @@ func (r *KubernetesImagePullerReconciler) deleteAll(cheCtx *chetypes.CheContext)
 	return resources.KubernetesImagePuller.Delete(cheCtx, getResourceName(cheCtx), cheCtx.CheCluster.Namespace)
 }
 
-func (r *KubernetesImagePullerReconciler) syncAll(cheCtx *chetypes.CheContext, images []string) error {
+func (r *KubernetesImagePullerReconciler) syncAll(cheCtx *chetypes.CheContext, images string) error {
 	if !infrastructure.IsKubernetesImagePullerEnabled(cheCtx.ClusterAPI.DiscoveryClient) {
 		return &cheerrors.RetryError{
-			Err:          errors.New("KubernetesImagePuller operator is not installed. Install it before setting spec.components.imagePuller.enable to true"),
+			Err:          fmt.Errorf("API resource kubernetesimagepullers.%s not found", chev1alpha1.GroupVersion.Group),
+			Message:      "KubernetesImagePuller operator is not installed. Install it or set spec.components.imagePuller.enable to false",
 			RequeueAfter: 10 * time.Second,
 		}
 	}
@@ -135,13 +122,13 @@ func (r *KubernetesImagePullerReconciler) syncAll(cheCtx *chetypes.CheContext, i
 	kip.Spec.ConfigMapName = utils.ValueOrDef(kip.Spec.ConfigMapName, defaultConfigMapName)
 	kip.Spec.DeploymentName = utils.ValueOrDef(kip.Spec.DeploymentName, defaultDeploymentName)
 	if strings.TrimSpace(kip.Spec.Images) == "" {
-		kip.Spec.Images = convertToSpecField(images)
+		kip.Spec.Images = images
 	}
 
 	return resources.KubernetesImagePuller.Sync(cheCtx, kip)
 }
 
-func (r *KubernetesImagePullerReconciler) collectAndCacheImages(cheCtx *chetypes.CheContext) ([]string, error) {
+func (r *KubernetesImagePullerReconciler) collectAndCacheImages(cheCtx *chetypes.CheContext) (string, error) {
 	images, err := r.getImagesProvider().CollectAndCacheImages(cheCtx)
 	if err != nil {
 		// Previously, failures to get external images didn't block reconciliation.
@@ -150,12 +137,30 @@ func (r *KubernetesImagePullerReconciler) collectAndCacheImages(cheCtx *chetypes
 		ignoreGetExternalImagesFailures := os.Getenv("CHE_OPERATOR__GET_EXTERNAL_IMAGES__IGNORE_FAILURES")
 		if ignoreGetExternalImagesFailures == "true" {
 			logger.Error(err, "Failed to collect default images for Kubernetes Image Puller, continuing because CHE_OPERATOR__GET_EXTERNAL_IMAGES__IGNORE_FAILURES is set")
-		} else {
-			return nil, err
+
+			if cheCtx.CheCluster.Spec.Components.ImagePuller.Enable &&
+				infrastructure.IsKubernetesImagePullerEnabled(cheCtx.ClusterAPI.DiscoveryClient) {
+
+				kip := &chev1alpha1.KubernetesImagePuller{}
+				exists, err := resources.KubernetesImagePuller.Get(cheCtx, getResourceName(cheCtx), cheCtx.CheCluster.Namespace, kip)
+				if err != nil {
+					return "", err
+				}
+
+				if exists {
+					// Keep the images already stored in the KubernetesImagePuller CR,
+					// so a transient fetch failure does not wipe the list
+					return kip.Spec.Images, nil
+				}
+			}
+
+			return "", nil
 		}
+
+		return "", err
 	}
 
-	return images, nil
+	return convertToSpecField(images), nil
 }
 
 func (r *KubernetesImagePullerReconciler) getImagesProvider() *ImagesProvider {
