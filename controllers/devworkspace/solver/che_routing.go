@@ -57,10 +57,15 @@ const (
 	wsGatewayName                  = "che-gateway"
 )
 
-func (c *CheRoutingSolver) cheSpecObjects(cheCluster *chev2.CheCluster, routing *dwo.DevWorkspaceRouting, workspaceMeta solvers.DevWorkspaceMetadata) (solvers.RoutingObjects, error) {
+func (c *CheRoutingSolver) cheSpecObjects(
+	ctx context.Context,
+	cheCluster *chev2.CheCluster,
+	routing *dwo.DevWorkspaceRouting,
+	workspaceMeta solvers.DevWorkspaceMetadata,
+) (solvers.RoutingObjects, error) {
 	objs := solvers.RoutingObjects{}
 
-	if err := c.provisionServices(&objs, cheCluster, routing, workspaceMeta); err != nil {
+	if err := c.provisionServices(ctx, &objs, cheCluster, routing, workspaceMeta); err != nil {
 		return solvers.RoutingObjects{}, err
 	}
 
@@ -75,8 +80,14 @@ func (c *CheRoutingSolver) cheSpecObjects(cheCluster *chev2.CheCluster, routing 
 	return objs, nil
 }
 
-func (c *CheRoutingSolver) provisionServices(objs *solvers.RoutingObjects, cheCluster *chev2.CheCluster, routing *dwo.DevWorkspaceRouting, workspaceMeta solvers.DevWorkspaceMetadata) error {
-	services, err := solvers.GetDiscoverableServicesForEndpoints(routing.Spec.Endpoints, workspaceMeta, c.client)
+func (c *CheRoutingSolver) provisionServices(
+	ctx context.Context,
+	objs *solvers.RoutingObjects,
+	cheCluster *chev2.CheCluster,
+	routing *dwo.DevWorkspaceRouting,
+	workspaceMeta solvers.DevWorkspaceMetadata,
+) error {
+	services, err := solvers.GetDiscoverableServicesForEndpoints(ctx, routing.Spec.Endpoints, workspaceMeta, c.client)
 	if err != nil {
 		return fmt.Errorf("failed to generate discoverable Services for DevWorkspaceRouting %s/%s: %w", routing.Namespace, routing.Name, err)
 	}

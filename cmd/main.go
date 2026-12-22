@@ -297,10 +297,11 @@ func main() {
 	}
 
 	routing := dwr.DevWorkspaceRoutingReconciler{
-		Client:       mgr.GetClient(),
-		Log:          ctrl.Log.WithName("controllers").WithName("DevWorkspaceRouting"),
-		Scheme:       mgr.GetScheme(),
-		SolverGetter: solver.Getter(mgr.GetScheme()),
+		Client:           mgr.GetClient(),
+		NonCachingClient: nonCachingClient,
+		Log:              ctrl.Log.WithName("controllers").WithName("DevWorkspaceRouting"),
+		Scheme:           mgr.GetScheme(),
+		SolverGetter:     solver.Getter(mgr.GetScheme()),
 	}
 	if err := routing.SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "unable to set up controller", "controller", "DevWorkspaceRouting")

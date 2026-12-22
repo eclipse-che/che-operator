@@ -126,13 +126,17 @@ func (c *CheRoutingSolver) Finalize(routing *controllerv1alpha1.DevWorkspaceRout
 }
 
 // GetSpecObjects constructs cluster routing objects which should be applied on the cluster
-func (c *CheRoutingSolver) GetSpecObjects(routing *controllerv1alpha1.DevWorkspaceRouting, workspaceMeta solvers.DevWorkspaceMetadata) (solvers.RoutingObjects, error) {
+func (c *CheRoutingSolver) GetSpecObjects(
+	ctx context.Context,
+	routing *controllerv1alpha1.DevWorkspaceRouting,
+	workspaceMeta solvers.DevWorkspaceMetadata,
+) (solvers.RoutingObjects, error) {
 	cheCluster, err := c.getCheClusterReady()
 	if err != nil {
 		return solvers.RoutingObjects{}, err
 	}
 
-	return c.cheSpecObjects(cheCluster, routing, workspaceMeta)
+	return c.cheSpecObjects(ctx, cheCluster, routing, workspaceMeta)
 }
 
 // GetExposedEndpoints retreives the URL for each endpoint in a devfile spec from a set of RoutingObjects.

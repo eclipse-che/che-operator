@@ -55,7 +55,7 @@ func getSpecObjectsForManager(t *testing.T, mgr *chev2.CheCluster, routing *dwo.
 		PodSelector:            routing.Spec.PodSelector,
 	}
 
-	objs, err := solver.GetSpecObjects(routing, meta)
+	objs, err := solver.GetSpecObjects(context.Background(), routing, meta)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,7 +146,7 @@ func getSpecObjectsResult(t *testing.T, routing *dwo.DevWorkspaceRouting, existi
 		Namespace:              routing.Namespace,
 		PodSelector:            routing.Spec.PodSelector,
 	}
-	objs, err := routingSolver.GetSpecObjects(routing, meta)
+	objs, err := routingSolver.GetSpecObjects(context.Background(), routing, meta)
 	return cl, objs, err
 }
 

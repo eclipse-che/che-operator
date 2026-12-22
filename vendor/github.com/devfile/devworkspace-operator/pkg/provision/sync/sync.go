@@ -14,6 +14,7 @@
 package sync
 
 import (
+	"context"
 	"fmt"
 	"reflect"
 
@@ -31,7 +32,6 @@ import (
 
 	"github.com/devfile/devworkspace-operator/apis/controller/v1alpha1"
 	"github.com/devfile/devworkspace-operator/pkg/config"
-	"github.com/devfile/devworkspace-operator/pkg/constants"
 )
 
 // IsRecognizedObject returns whether the provided object kind is recognized by the sync package to support updating
@@ -52,33 +52,24 @@ func SyncObjectWithCluster(specObj crclient.Object, api ClusterAPI) (crclient.Ob
 	objType := reflect.TypeOf(specObj).Elem()
 	clusterObj := reflect.New(objType).Interface().(crclient.Object)
 
-	reader := api.Client
-	service, isService := specObj.(*corev1.Service)
-	var owner *metav1.OwnerReference
-	if isService {
-		owner = metav1.GetControllerOf(service)
+	readErr := api.Client.Get(api.Ctx, types.NamespacedName{Name: specObj.GetName(), Namespace: specObj.GetNamespace()}, clusterObj)
+	obj, err := syncObjectAfterRead(specObj, clusterObj, readErr, api)
+	if service, ok := specObj.(*corev1.Service); ok {
+		if retry, ok := err.(*NotInSyncError); ok && retry.Reason == NeedRetryReason && k8sErrors.IsNotFound(readErr) {
+			return recoverServiceCreateCollision(service, retry, api)
+		}
 	}
-	// Routing Services can be hidden by the cache when their workspace label is missing.
-	routingService := isService && (service.Annotations[constants.DevWorkspaceDiscoverableServiceAnnotation] == "true" || owner != nil && owner.Kind == "DevWorkspaceRouting")
-	if routingService && api.NonCachingClient != nil {
-		reader = api.NonCachingClient
-	}
-	err := reader.Get(api.Ctx, types.NamespacedName{Name: specObj.GetName(), Namespace: specObj.GetNamespace()}, clusterObj)
-	if err != nil {
-		if k8sErrors.IsNotFound(err) {
+	return obj, err
+}
+
+func syncObjectAfterRead(specObj, clusterObj crclient.Object, readErr error, api ClusterAPI) (crclient.Object, error) {
+	if readErr != nil {
+		if k8sErrors.IsNotFound(readErr) {
 			return nil, createObjectGeneric(specObj, api)
 		}
-		return nil, err
+		return nil, readErr
 	}
-
-	if routingService {
-		existing := clusterObj.(*corev1.Service)
-		existingOwner := metav1.GetControllerOf(existing)
-		if owner != nil && (existingOwner == nil || owner.UID != existingOwner.UID) ||
-			owner == nil && (service.Labels[constants.DevWorkspaceIDLabel] == "" || existing.Labels[constants.DevWorkspaceIDLabel] != service.Labels[constants.DevWorkspaceIDLabel]) {
-			return nil, &UnrecoverableSyncError{&ServiceConflictError{EndpointName: service.Name, WorkspaceName: existing.Labels[constants.DevWorkspaceNameLabel]}}
-		}
-	}
+	objType := reflect.TypeOf(specObj).Elem()
 
 	if !isMutableObject(specObj) { // TODO: we could still update labels here, or treat a need to update as a fatal error
 		return clusterObj, nil
@@ -91,7 +82,7 @@ func SyncObjectWithCluster(specObj crclient.Object, api ClusterAPI) (crclient.Ob
 	shouldDelete, shouldUpdate := diffFunc(specObj, clusterObj)
 	if shouldDelete {
 		printDiff(specObj, clusterObj, api.Logger)
-		err := api.Client.Delete(api.Ctx, specObj)
+		err := deleteObject(api.Ctx, api.Client, specObj)
 		if err != nil {
 			return nil, err
 		}
@@ -143,7 +134,7 @@ func SyncUnrecognizedObjectWithCluster(specObj crclient.Object, api ClusterAPI) 
 		}
 	}
 	if delete {
-		if err := api.Client.Delete(api.Ctx, clusterObj); err != nil {
+		if err := deleteObject(api.Ctx, api.Client, clusterObj); err != nil {
 			if k8sErrors.IsForbidden(err) {
 				return nil, &UnrecoverableSyncError{fmt.Errorf("failed to delete object %s: %w", clusterObj.GetName(), err)}
 			}
@@ -183,7 +174,7 @@ func updateObjectGeneric(specObj, clusterObj crclient.Object, api ClusterAPI) er
 	updateFunc := getUpdateFunc(specObj)
 	updatedObj, err := updateFunc(specObj, clusterObj)
 	if err != nil {
-		if err := api.Client.Delete(api.Ctx, specObj); err != nil {
+		if err := deleteObject(api.Ctx, api.Client, specObj); err != nil {
 			return err
 		}
 		api.Logger.Info("Deleted object", "kind", reflect.TypeOf(specObj).Elem().String(), "name", specObj.GetName())
@@ -212,6 +203,12 @@ func isMutableObject(obj crclient.Object) bool {
 	default:
 		return true
 	}
+}
+
+// deleteObject deletes an object from the cluster with background propagation. On
+// Kubernetes, deleting a Job without an explicit propagation policy orphans its pods.
+func deleteObject(ctx context.Context, c crclient.Client, obj crclient.Object) error {
+	return c.Delete(ctx, obj, crclient.PropagationPolicy(metav1.DeletePropagationBackground))
 }
 
 func printDiff(specObj, clusterObj crclient.Object, log logr.Logger) {
