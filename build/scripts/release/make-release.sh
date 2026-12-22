@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# Copyright (c) 2019-2023 Red Hat, Inc.
+# Copyright (c) 2019-2026 Red Hat, Inc.
 # This program and the accompanying materials are made
 # available under the terms of the Eclipse Public License 2.0
 # which is available at https://www.eclipse.org/legal/epl-2.0/
@@ -28,7 +28,7 @@ init() {
   PREPARE_COMMUNITY_OPERATORS_UPDATE=false
   OPERATOR_REPO=$(dirname "$(dirname "$(dirname "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")")")")
   FORCE_UPDATE=""
-  BUILDX_PLATFORMS="linux/amd64,linux/arm64"
+  BUILDX_PLATFORMS="linux/amd64,linux/arm64,linux/ppc64le,linux/s390x"
   CSV_STABLE_PATH=$(make csv-path CHANNEL=stable)
   MANAGER_YAML=${OPERATOR_REPO}/config/manager/manager.yaml
   CHE_OPERATOR_IMAGE=$(yq -r '.spec.template.spec.containers[0].image' "${MANAGER_YAML}" | sed -e "s/\(.*:\).*/\1${RELEASE}/")
@@ -54,13 +54,17 @@ init() {
     esac
     shift 1
   done
+  if [[ "$PREPARE_COMMUNITY_OPERATORS_UPDATE" == "true" ]] && [[ ! "$RELEASE" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    echo "[ERROR] Release version must be specified and match X.Y.Z format, e.g. '7.125.0'"
+    exit 1
+  fi
   [ -z "$QUAY_ECLIPSE_CHE_USERNAME" ] && echo "[ERROR] QUAY_ECLIPSE_CHE_USERNAME is not set" && exit 1
   [ -z "$QUAY_ECLIPSE_CHE_PASSWORD" ] && echo "[ERROR] QUAY_ECLIPSE_CHE_PASSWORD is not set" && exit 1
   command -v skopeo >/dev/null 2>&1 || { echo "[ERROR] skopeo is not installed. Abort."; exit 1; }
 }
 
 usage () {
-  echo "Usage:   $0 [RELEASE_VERSION] --push-olm-bundles --push-git-changes"
+  echo "Usage:   $0 [RELEASE_VERSION] --push-olm-bundles --push-git-changes --prepare-community-operators-update"
   echo -e "\t--push-olm-bundles: to push OLM bundle images to quay.io and update catalog image. This flag should be omitted "
   echo -e "\t\tif already a greater version released. For instance, we are releasing 7.9.3 version but"
   echo -e "\t\t7.10.0 already exists. Otherwise it breaks the linear update path of the stable channel."
@@ -115,7 +119,7 @@ releaseManagerYaml() {
   echo "[INFO] releaseManagerYaml :: Commit changes"
   if git status --porcelain; then
     git add -A || true
-    git commit -am "ci: Update manager.yaml to $RELEASE" --signoff
+    git commit -am "chore(release): Update manager.yaml to $RELEASE" --signoff
   fi
 }
 
@@ -133,7 +137,7 @@ updateVersionFile() {
   sed -i version/version.go -r -e 's#(Version = ")([0-9.]+)(")#\1'"${RELEASE}"'\3#g'
   if git status --porcelain; then
     git add -A || true
-    git commit -am "ci: Update version.go to $RELEASE" --signoff
+    git commit -am "chore(release): Update version.go to $RELEASE" --signoff
   fi
 }
 
@@ -143,7 +147,7 @@ releaseHelmPackage() {
   make update-helmcharts CHANNEL=stable
   if git status --porcelain; then
     git add -A || true
-    git commit -am "ci: Update Helm Charts to $RELEASE" --signoff
+    git commit -am "chore(release): Update Helm Charts to $RELEASE" --signoff
   fi
 }
 
@@ -153,7 +157,7 @@ releaseDeploymentFiles() {
 
   if git status --porcelain; then
     git add -A || true
-    git commit -am "ci: Update Kubernetes resources to $RELEASE" --signoff
+    git commit -am "chore(release): Update Kubernetes resources to $RELEASE" --signoff
   fi
 }
 
@@ -167,7 +171,7 @@ releaseEditorsDefinitions() {
   echo "[INFO] releaseEditorsDefinitions :: Commit changes"
   if git status --porcelain; then
     git add -A || true
-    git commit -am "ci: Release editors definitions to $RELEASE" --signoff
+    git commit -am "chore(release): Release editors definitions to $RELEASE" --signoff
   fi
 }
 
@@ -188,13 +192,20 @@ releaseOlmFiles() {
   echo "[INFO] releaseOlmFiles :: Commit changes"
   if git status --porcelain; then
     git add -A || true
-    git commit -am "ci: New OLM $RELEASE bundle" --signoff
+    git commit -am "chore(release): New OLM $RELEASE bundle" --signoff
   fi
 }
 
 addDigests() {
   echo "[INFO] addDigests :: Pin images to digests"
   . "${OPERATOR_REPO}/build/scripts/release/addDigests.sh" -t "${RELEASE}" -s "${CSV_STABLE_PATH}" -o "${MANAGER_YAML}"
+
+  # Fail the release if an image cannot be pinned with an OpenShift PinnedImageSet. This runs
+  # after addDigests.sh, so it checks the final digest-pinned CSV, and before the digest commit
+  # and every later step. The operator image has already been pushed by then; re-running with
+  # FORCE_UPDATE rebuilds and republishes it.
+  echo "[INFO] addDigests :: Check that every image can be pinned with a PinnedImageSet"
+  bash "${OPERATOR_REPO}/build/scripts/release/checkPinnedImages.sh" --csv "${CSV_STABLE_PATH}" --forbid-tags next
 
   echo "[INFO] addDigests :: Ensure license header"
   make license "${CSV_STABLE_PATH}"
@@ -203,7 +214,7 @@ addDigests() {
   echo "[INFO] addDigests :: Commit changes"
   if git status --porcelain; then
     git add -A || true
-    git commit -am "ci: Pin images to digests" --signoff
+    git commit -am "chore(release): Pin images to digests" --signoff
   fi
 }
 
@@ -212,11 +223,11 @@ pushOlmBundlesToQuayIo() {
   docker login quay.io -u "${QUAY_ECLIPSE_CHE_USERNAME}" -p "${QUAY_ECLIPSE_CHE_PASSWORD}"
 
   echo "[INFO] Push OLM bundles to quay.io"
-  . "${OPERATOR_REPO}/build/scripts/olm/release-catalog.sh" --force -c stable -i quay.io/eclipse/eclipse-che-olm-catalog:stable
+  . "${OPERATOR_REPO}/build/scripts/release/release-catalog.sh" --force -c stable -i quay.io/eclipse/eclipse-che-olm-catalog:stable
 
   if git status --porcelain; then
     git add -A || true
-    git commit -am "ci: Add new $RELEASE bundle to a catalog" --signoff
+    git commit -am "chore(release): Add new $RELEASE bundle to a catalog" --signoff
   fi
 }
 
@@ -256,7 +267,7 @@ createPRToMainBranch() {
   git diff refs/heads/${BRANCH}...refs/heads/${RELEASE_BRANCH} ':(exclude)config/manager/manager.yaml' ':(exclude)deploy' ':(exclude)editors-definitions' ':(exclude)Dockerfile' | git apply -3
   if git status --porcelain; then
     git add -A || true # add new generated files
-    git commit -am "ci: Copy "$RELEASE" csv to main" --signoff
+    git commit -am "chore(release): Copy $RELEASE CSV to main" --signoff
   fi
   git push origin $tmpBranch -f
   if [[ $FORCE_UPDATE == "--force" ]]; then set +e; fi  # don't fail if PR already exists (just force push commits into it)
@@ -265,10 +276,16 @@ createPRToMainBranch() {
 }
 
 prepareCommunityOperatorsUpdate() {
-  . "${OPERATOR_REPO}/build/scripts/release/prepare-community-operators-update.sh" $FORCE_UPDATE
+  . "${OPERATOR_REPO}/build/scripts/release/prepare-community-operators-update.sh" "$RELEASE" $FORCE_UPDATE
 }
 
 run() {
+  if [[ $RELEASE_OLM_FILES == "true" ]]; then
+    # The pinned-image gate runs after the operator image is pushed, so fail before any release
+    # work when podman is missing.
+    command -v podman >/dev/null 2>&1 || { echo "[ERROR] podman is not installed. Abort."; exit 1; }
+  fi
+
   if [[ $CHECK_RESOURCES == "true" ]]; then
     echo "[INFO] Check if resources are up to date"
     . ${OPERATOR_REPO}/build/scripts/check-resources.sh

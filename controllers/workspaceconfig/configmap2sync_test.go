@@ -14,6 +14,7 @@ package workspace_config
 
 import (
 	"context"
+	"maps"
 	"sync"
 	"testing"
 
@@ -23,8 +24,8 @@ import (
 	dwconstants "github.com/devfile/devworkspace-operator/pkg/constants"
 
 	"github.com/eclipse-che/che-operator/pkg/common/constants"
+	"github.com/eclipse-che/che-operator/pkg/common/infrastructure"
 	"github.com/eclipse-che/che-operator/pkg/common/test"
-	"github.com/eclipse-che/che-operator/pkg/common/utils"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -46,7 +47,9 @@ var (
 )
 
 func TestSyncConfigMap(t *testing.T) {
-	cheCtx := test.NewCtxBuilder().WithObjects(&corev1.ConfigMap{
+	test.StartOn(infrastructure.OpenShiftV4)
+
+	cheCtx := test.NewCheContextBuilder().WithObjects(&corev1.ConfigMap{
 		TypeMeta: metav1.TypeMeta{
 			Kind:       "ConfigMap",
 			APIVersion: "v1",
@@ -67,9 +70,6 @@ func TestSyncConfigMap(t *testing.T) {
 	}).Build()
 
 	workspaceConfigReconciler := NewWorkspacesConfigReconciler(
-		cheCtx.ClusterAPI.Client,
-		cheCtx.ClusterAPI.Client,
-		cheCtx.ClusterAPI.Scheme,
 		&namespacecache.NamespaceCache{
 			Client: cheCtx.ClusterAPI.Client,
 			KnownNamespaces: map[string]namespacecache.NamespaceInfo{
@@ -150,7 +150,7 @@ func TestSyncConfigMap(t *testing.T) {
 	err = cheCtx.ClusterAPI.Client.Get(context.TODO(), objectKeyInUserNs, cm)
 	assert.Nil(t, err)
 	cm.Annotations = map[string]string{"new-annotation": "new-test"}
-	utils.AddMap(cm.Labels, map[string]string{"new-label": "new-test"})
+	maps.Copy(cm.Labels, map[string]string{"new-label": "new-test"})
 	err = cheCtx.ClusterAPI.Client.Update(context.TODO(), cm)
 	assert.Nil(t, err)
 
@@ -209,7 +209,9 @@ func TestSyncConfigMap(t *testing.T) {
 }
 
 func TestSyncConfigMapShouldMergeLabelsAndAnnotationsOnUpdate(t *testing.T) {
-	cheCtx := test.NewCtxBuilder().WithObjects(&corev1.ConfigMap{
+	test.StartOn(infrastructure.OpenShiftV4)
+
+	cheCtx := test.NewCheContextBuilder().WithObjects(&corev1.ConfigMap{
 		TypeMeta: metav1.TypeMeta{
 			Kind:       "ConfigMap",
 			APIVersion: "v1",
@@ -232,9 +234,6 @@ func TestSyncConfigMapShouldMergeLabelsAndAnnotationsOnUpdate(t *testing.T) {
 	}).Build()
 
 	workspaceConfigReconciler := NewWorkspacesConfigReconciler(
-		cheCtx.ClusterAPI.Client,
-		cheCtx.ClusterAPI.Client,
-		cheCtx.ClusterAPI.Scheme,
 		&namespacecache.NamespaceCache{
 			Client: cheCtx.ClusterAPI.Client,
 			KnownNamespaces: map[string]namespacecache.NamespaceInfo{
@@ -266,8 +265,8 @@ func TestSyncConfigMapShouldMergeLabelsAndAnnotationsOnUpdate(t *testing.T) {
 	cm = &corev1.ConfigMap{}
 	err = cheCtx.ClusterAPI.Client.Get(context.TODO(), objectKeyInUserNs, cm)
 	assert.Nil(t, err)
-	utils.AddMap(cm.Labels, map[string]string{"new-label": "new-label-value"})
-	utils.AddMap(cm.Annotations, map[string]string{"new-annotation": "new-annotation-value"})
+	maps.Copy(cm.Labels, map[string]string{"new-label": "new-label-value"})
+	maps.Copy(cm.Annotations, map[string]string{"new-annotation": "new-annotation-value"})
 	err = cheCtx.ClusterAPI.Client.Update(context.TODO(), cm)
 	assert.Nil(t, err)
 
@@ -294,8 +293,8 @@ func TestSyncConfigMapShouldMergeLabelsAndAnnotationsOnUpdate(t *testing.T) {
 	err = cheCtx.ClusterAPI.Client.Get(context.TODO(), objectKeyInCheNs, cm)
 	assert.Nil(t, err)
 	cm.Data["a"] = "c"
-	utils.AddMap(cm.Labels, map[string]string{"label": "label-value-2"})
-	utils.AddMap(cm.Annotations, map[string]string{"annotation": "annotation-value-2"})
+	maps.Copy(cm.Labels, map[string]string{"label": "label-value-2"})
+	maps.Copy(cm.Annotations, map[string]string{"annotation": "annotation-value-2"})
 	err = cheCtx.ClusterAPI.Client.Update(context.TODO(), cm)
 	assert.Nil(t, err)
 
@@ -330,7 +329,9 @@ func assertSyncConfig(t *testing.T, workspaceConfigReconciler *WorkspacesConfigR
 }
 
 func TestSyncConfigMapShouldRespectDWOLabels(t *testing.T) {
-	cheCtx := test.NewCtxBuilder().WithObjects(&corev1.ConfigMap{
+	test.StartOn(infrastructure.OpenShiftV4)
+
+	cheCtx := test.NewCheContextBuilder().WithObjects(&corev1.ConfigMap{
 		TypeMeta: metav1.TypeMeta{
 			Kind:       "ConfigMap",
 			APIVersion: "v1",
@@ -348,9 +349,6 @@ func TestSyncConfigMapShouldRespectDWOLabels(t *testing.T) {
 	}).Build()
 
 	workspaceConfigReconciler := NewWorkspacesConfigReconciler(
-		cheCtx.ClusterAPI.Client,
-		cheCtx.ClusterAPI.Client,
-		cheCtx.ClusterAPI.Scheme,
 		&namespacecache.NamespaceCache{
 			Client: cheCtx.ClusterAPI.Client,
 			KnownNamespaces: map[string]namespacecache.NamespaceInfo{
@@ -380,7 +378,7 @@ func TestSyncConfigMapShouldRespectDWOLabels(t *testing.T) {
 	cm = &corev1.ConfigMap{}
 	err = cheCtx.ClusterAPI.Client.Get(context.TODO(), objectKeyInUserNs, cm)
 	assert.Nil(t, err)
-	utils.AddMap(cm.Labels, map[string]string{
+	maps.Copy(cm.Labels, map[string]string{
 		dwconstants.DevWorkspaceWatchConfigMapLabel: "true",
 		dwconstants.DevWorkspaceMountLabel:          "true",
 	})
@@ -403,7 +401,7 @@ func TestSyncConfigMapShouldRespectDWOLabels(t *testing.T) {
 	cm = &corev1.ConfigMap{}
 	err = cheCtx.ClusterAPI.Client.Get(context.TODO(), objectKeyInCheNs, cm)
 	assert.Nil(t, err)
-	utils.AddMap(cm.Labels, map[string]string{
+	maps.Copy(cm.Labels, map[string]string{
 		dwconstants.DevWorkspaceWatchConfigMapLabel: "true",
 		dwconstants.DevWorkspaceMountLabel:          "true",
 	})
@@ -426,7 +424,9 @@ func TestSyncConfigMapShouldRespectDWOLabels(t *testing.T) {
 }
 
 func TestSyncConfigMapShouldRemoveSomeLabels(t *testing.T) {
-	cheCtx := test.NewCtxBuilder().WithObjects(
+	test.StartOn(infrastructure.OpenShiftV4)
+
+	cheCtx := test.NewCheContextBuilder().WithObjects(
 		&corev1.ConfigMap{
 			TypeMeta: metav1.TypeMeta{
 				Kind:       "ConfigMap",
@@ -445,9 +445,6 @@ func TestSyncConfigMapShouldRemoveSomeLabels(t *testing.T) {
 		}).Build()
 
 	workspaceConfigReconciler := NewWorkspacesConfigReconciler(
-		cheCtx.ClusterAPI.Client,
-		cheCtx.ClusterAPI.Client,
-		cheCtx.ClusterAPI.Scheme,
 		&namespacecache.NamespaceCache{
 			Client: cheCtx.ClusterAPI.Client,
 			KnownNamespaces: map[string]namespacecache.NamespaceInfo{
@@ -475,7 +472,9 @@ func TestSyncConfigMapShouldRemoveSomeLabels(t *testing.T) {
 }
 
 func TestSyncConfigMapShouldRetainIfAnnotationSetTrue(t *testing.T) {
-	cheCtx := test.NewCtxBuilder().WithObjects(
+	test.StartOn(infrastructure.OpenShiftV4)
+
+	cheCtx := test.NewCheContextBuilder().WithObjects(
 		&corev1.ConfigMap{
 			TypeMeta: metav1.TypeMeta{
 				Kind:       "ConfigMap",
@@ -495,9 +494,6 @@ func TestSyncConfigMapShouldRetainIfAnnotationSetTrue(t *testing.T) {
 		}).Build()
 
 	workspaceConfigReconciler := NewWorkspacesConfigReconciler(
-		cheCtx.ClusterAPI.Client,
-		cheCtx.ClusterAPI.Client,
-		cheCtx.ClusterAPI.Scheme,
 		&namespacecache.NamespaceCache{
 			Client: cheCtx.ClusterAPI.Client,
 			KnownNamespaces: map[string]namespacecache.NamespaceInfo{
@@ -536,7 +532,9 @@ func TestSyncConfigMapShouldRetainIfAnnotationSetTrue(t *testing.T) {
 }
 
 func TestSyncConfigMapShouldNotRetainIfAnnotationSetFalse(t *testing.T) {
-	cheCtx := test.NewCtxBuilder().WithObjects(
+	test.StartOn(infrastructure.OpenShiftV4)
+
+	cheCtx := test.NewCheContextBuilder().WithObjects(
 		&corev1.ConfigMap{
 			TypeMeta: metav1.TypeMeta{
 				Kind:       "ConfigMap",
@@ -556,9 +554,6 @@ func TestSyncConfigMapShouldNotRetainIfAnnotationSetFalse(t *testing.T) {
 		}).Build()
 
 	workspaceConfigReconciler := NewWorkspacesConfigReconciler(
-		cheCtx.ClusterAPI.Client,
-		cheCtx.ClusterAPI.Client,
-		cheCtx.ClusterAPI.Scheme,
 		&namespacecache.NamespaceCache{
 			Client: cheCtx.ClusterAPI.Client,
 			KnownNamespaces: map[string]namespacecache.NamespaceInfo{

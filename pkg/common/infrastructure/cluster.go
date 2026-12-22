@@ -22,7 +22,6 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/discovery"
 	ctrl "sigs.k8s.io/controller-runtime"
-	"sigs.k8s.io/controller-runtime/pkg/client/config"
 )
 
 type Type int
@@ -39,6 +38,7 @@ var (
 	isOpenShiftOAuthEnabled bool
 	isLeaderElectionEnabled bool
 	isServiceMonitorEnabled bool
+	isConsoleLinkEnabled    bool
 
 	operatorNamespace string
 
@@ -46,6 +46,7 @@ var (
 	serviceMonitor        = schema.GroupKind{Group: "monitoring.coreos.com", Kind: "ServiceMonitor"}
 	kubernetesImagePuller = schema.GroupKind{Group: "che.eclipse.org", Kind: "KubernetesImagePuller"}
 	oAuthClient           = schema.GroupKind{Group: "oauth.openshift.io", Kind: "OAuthClient"}
+	consoleLink           = schema.GroupKind{Group: "console.openshift.io", Kind: "ConsoleLink"}
 	leaseCoordination     = schema.GroupKind{Group: "coordination.k8s.io", Kind: "Lease"}
 
 	logger = ctrl.Log.WithName("infrastructure")
@@ -75,22 +76,22 @@ func GetOperatorNamespace() (string, error) {
 }
 
 func IsOpenShift() bool {
-	initializeIfNeeded()
+	checkInitialized()
 	return infrastructure == OpenShiftV4
 }
 
 func IsOpenShiftOAuthEnabled() bool {
-	initializeIfNeeded()
+	checkInitialized()
 	return isOpenShiftOAuthEnabled
 }
 
 func IsOpenShiftExternalAuth() bool {
-	initializeIfNeeded()
+	checkInitialized()
 	return IsOpenShift() && !IsOpenShiftOAuthEnabled()
 }
 
 func IsLeaderElectionEnabled() bool {
-	initializeIfNeeded()
+	checkInitialized()
 	return isLeaderElectionEnabled
 }
 
@@ -115,8 +116,13 @@ func IsAgentSandboxEnabled(discovery discovery.DiscoveryInterface) bool {
 }
 
 func IsServiceMonitorEnabled() bool {
-	initializeIfNeeded()
+	checkInitialized()
 	return isServiceMonitorEnabled
+}
+
+func IsConsoleLinkEnabled() bool {
+	checkInitialized()
+	return isConsoleLinkEnabled
 }
 
 func SetOpenShiftOAuthEnabledForTesting(enabled bool) {
@@ -125,37 +131,22 @@ func SetOpenShiftOAuthEnabledForTesting(enabled bool) {
 
 func InitializeForTesting(desiredInfrastructure Type) {
 	infrastructure = desiredInfrastructure
-
-	if IsOpenShift() {
-		isOpenShiftOAuthEnabled = true
+	if infrastructure == OpenShiftV4 {
 		operatorNamespace = "openshift-operators"
 	} else {
-		isOpenShiftOAuthEnabled = false
 		operatorNamespace = "eclipse-che"
 	}
 
 	isLeaderElectionEnabled = true
 	isServiceMonitorEnabled = true
+	isOpenShiftOAuthEnabled = IsOpenShift()
+	isConsoleLinkEnabled = IsOpenShift()
 }
 
-func initializeIfNeeded() {
-	if infrastructure != Unknown {
-		return
-	}
-
-	kubeCfg, err := config.GetConfig()
+func Initialize(discovery discovery.DiscoveryInterface) error {
+	apiGroups, apiResources, err := discovery.ServerGroupsAndResources()
 	if err != nil {
-		panic("Failed to get kubeconfig")
-	}
-
-	discoveryClient, err := discovery.NewDiscoveryClientForConfig(kubeCfg)
-	if err != nil {
-		panic("Failed to create discovery client")
-	}
-
-	apiGroups, apiResources, err := discoveryClient.ServerGroupsAndResources()
-	if err != nil {
-		panic("Failed to get API Groups and Resources")
+		return fmt.Errorf("failed to get API resources list: %w", err)
 	}
 
 	if hasAPIGroup(apiGroups, "config.openshift.io") {
@@ -168,6 +159,15 @@ func initializeIfNeeded() {
 
 	isLeaderElectionEnabled = hasAPIResource(apiResources, leaseCoordination)
 	isServiceMonitorEnabled = hasAPIResource(apiResources, serviceMonitor)
+	isConsoleLinkEnabled = hasAPIResource(apiResources, consoleLink)
+
+	return nil
+}
+
+func checkInitialized() {
+	if infrastructure == Unknown {
+		panic("Infrastructure is not initialized")
+	}
 }
 
 func hasAPIGroup(source []*metav1.APIGroup, apiName string) bool {

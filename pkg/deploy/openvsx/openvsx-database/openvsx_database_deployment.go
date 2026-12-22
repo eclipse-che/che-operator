@@ -15,12 +15,14 @@ package openvsx_database
 import (
 	"fmt"
 
+	chev2 "github.com/eclipse-che/che-operator/api/v2"
 	"github.com/eclipse-che/che-operator/pkg/common/chetypes"
 	"github.com/eclipse-che/che-operator/pkg/common/constants"
 	defaults "github.com/eclipse-che/che-operator/pkg/common/operator-defaults"
 	"github.com/eclipse-che/che-operator/pkg/common/utils"
 	"github.com/eclipse-che/che-operator/pkg/deploy"
 	"github.com/eclipse-che/che-operator/pkg/deploy/openvsx"
+	"github.com/eclipse-che/che-operator/pkg/provision/resources"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
@@ -35,7 +37,11 @@ func (p *OpenVSXDatabaseReconciler) syncDeployment(cheCtx *chetypes.CheContext) 
 		return false, fmt.Errorf("failed to get deployment spec: %w", err)
 	}
 
-	return deploy.SyncDeploymentSpecToCluster(cheCtx, spec, deploy.DefaultDeploymentDiffOpts)
+	if err := resources.Deployment.Sync(cheCtx, spec); err != nil {
+		return false, err
+	}
+
+	return true, nil
 }
 
 func getDeploymentSpec(cheCtx *chetypes.CheContext) (*appsv1.Deployment, error) {
@@ -147,20 +153,14 @@ func getDeploymentSpec(cheCtx *chetypes.CheContext) (*appsv1.Deployment, error) 
 		},
 	}
 
+	var overrides *chev2.Deployment
+	if database := cheCtx.CheCluster.Spec.Components.OpenVSXRegistry.Database; database != nil {
+		overrides = database.Deployment
+	}
+
 	// `26` is a default user and group id in the container file
-	kubernetesUserId := int64(26)
-	kubernetesGroupId := int64(26)
-
-	deploy.EnsurePodSecurityStandards(
-		&deployment.Spec.Template.Spec,
-		kubernetesUserId,
-		kubernetesGroupId,
-	)
-
-	if cheCtx.CheCluster.Spec.Components.OpenVSXRegistry.Database != nil {
-		if err := deploy.OverrideDeployment(cheCtx, deployment, cheCtx.CheCluster.Spec.Components.OpenVSXRegistry.Database.Deployment); err != nil {
-			return nil, fmt.Errorf("failed to override deployment: %w", err)
-		}
+	if err := resources.Deployment.Customize(cheCtx, deployment, overrides, int64(26), int64(26)); err != nil {
+		return nil, err
 	}
 
 	return deployment, nil

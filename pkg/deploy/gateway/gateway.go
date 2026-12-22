@@ -18,7 +18,8 @@ import (
 	"os"
 
 	"github.com/eclipse-che/che-operator/pkg/common/infrastructure"
-	"github.com/eclipse-che/che-operator/pkg/common/reconciler"
+	"github.com/eclipse-che/che-operator/pkg/provision/resources"
+	"github.com/eclipse-che/che-operator/pkg/reconciler"
 	"k8s.io/apimachinery/pkg/api/resource"
 
 	"sigs.k8s.io/yaml"
@@ -27,12 +28,13 @@ import (
 
 	"github.com/eclipse-che/che-operator/pkg/common/chetypes"
 	"github.com/eclipse-che/che-operator/pkg/common/constants"
-	k8sclient "github.com/eclipse-che/che-operator/pkg/common/k8s-client"
 	defaults "github.com/eclipse-che/che-operator/pkg/common/operator-defaults"
 	"github.com/eclipse-che/che-operator/pkg/common/utils"
 	"github.com/eclipse-che/che-operator/pkg/deploy"
+	"github.com/eclipse-che/che-operator/pkg/provision/clientwrapper"
 
 	chev2 "github.com/eclipse-che/che-operator/api/v2"
+	dwdefaults "github.com/eclipse-che/che-operator/controllers/devworkspace/defaults"
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
 	appsv1 "k8s.io/api/apps/v1"
@@ -87,8 +89,8 @@ func (p *GatewayReconciler) Reconcile(cheCtx *chetypes.CheContext) (reconcile.Re
 	return reconcile.Result{}, true, nil
 }
 
-func (p *GatewayReconciler) Finalize(cheCtx *chetypes.CheContext) bool {
-	return true
+func (p *GatewayReconciler) Finalize(cheCtx *chetypes.CheContext) error {
+	return nil
 }
 
 // SyncGatewayToCluster installs or deletes the gateway based on the custom resource configuration
@@ -129,8 +131,11 @@ func syncAll(
 		return false, err
 	}
 
-	oauthProxyConfig := getGatewayOauthProxyConfigSpec(cheCtx, string(oauthSecret.Data["cookie_secret"]))
-	if err := syncGatewayObject(cheCtx, &oauthProxyConfig, configMapDiffOpts); err != nil {
+	oauthProxyConfig, err := getGatewayOauthProxyConfigSpec(cheCtx, string(oauthSecret.Data["cookie_secret"]))
+	if err != nil {
+		return false, err
+	}
+	if err := syncGatewayObject(cheCtx, oauthProxyConfig, configMapDiffOpts); err != nil {
 		return false, err
 	}
 
@@ -169,7 +174,7 @@ func syncAll(
 		return false, err
 	}
 
-	if done, err := deploy.SyncDeploymentSpecToCluster(cheCtx, depl, deploy.DefaultDeploymentDiffOpts); !done {
+	if err := resources.Deployment.Sync(cheCtx, depl); err != nil {
 		return false, err
 	}
 
@@ -189,7 +194,7 @@ func syncAll(
 
 // syncGatewayObject syncs the given object into the CheCluster namespace.
 func syncGatewayObject(cheCtx *chetypes.CheContext, obj client.Object, diffOpts ...cmp.Option) error {
-	kind := k8sclient.GetObjectType(obj)
+	kind := clientwrapper.GetObjectType(obj)
 
 	if err := controllerutil.SetControllerReference(cheCtx.CheCluster, obj, cheCtx.ClusterAPI.Scheme); err != nil {
 		return fmt.Errorf("failed to set owner reference for %s %s/%s: %w", kind, obj.GetNamespace(), obj.GetName(), err)
@@ -198,7 +203,7 @@ func syncGatewayObject(cheCtx *chetypes.CheContext, obj client.Object, diffOpts 
 	if err := cheCtx.ClusterAPI.ClientWrapper.Sync(
 		cheCtx.Context,
 		obj,
-		&k8sclient.SyncOptions{DiffOpts: diffOpts},
+		&clientwrapper.SyncOptions{DiffOpts: diffOpts},
 	); err != nil {
 		return fmt.Errorf("failed to sync %s %s/%s: %w", kind, obj.GetNamespace(), obj.GetName(), err)
 	}
@@ -283,11 +288,11 @@ func GetConfigmapForGatewayConfig(
 			Kind:       "ConfigMap",
 		},
 		ObjectMeta: metav1.ObjectMeta{
-			Name:      GatewayConfigMapNamePrefix + componentName,
+			Name:      GetConfigmapName(componentName),
 			Namespace: cheCtx.CheCluster.Namespace,
 			Labels: labels.Merge(
 				deploy.GetLabels(gatewayConfigComponentName),
-				utils.GetMapOrDefault(cheCtx.CheCluster.Spec.Networking.Auth.Gateway.ConfigLabels, constants.DefaultSingleHostGatewayConfigMapLabels)),
+				dwdefaults.GetGatewayWorkspaceConfigMapLabels(cheCtx.CheCluster)),
 		},
 		Data: map[string]string{
 			componentName + ".yml": string(gatewayConfigContent),
@@ -300,6 +305,10 @@ func GetConfigmapForGatewayConfig(
 	}
 
 	return ret, nil
+}
+
+func GetConfigmapName(componentName string) string {
+	return GatewayConfigMapNamePrefix + componentName
 }
 
 func getGatewayServiceAccountSpec(instance *chev2.CheCluster) corev1.ServiceAccount {
@@ -363,7 +372,7 @@ func getGatewayRoleBindingSpec(instance *chev2.CheCluster) rbac.RoleBinding {
 }
 
 func generateRandomCookieSecret() []byte {
-	return []byte(base64.StdEncoding.EncodeToString([]byte(utils.GeneratePassword(16))))
+	return []byte(base64.StdEncoding.EncodeToString([]byte(utils.RandomString(16))))
 }
 
 func getGatewayHeaderRewritePluginConfigSpec(
@@ -400,7 +409,7 @@ func getGatewayTraefikConfigSpec(instance *chev2.CheCluster) corev1.ConfigMap {
 	traefikPort := 8081
 	logLevel := constants.DefaultTraefikLogLevel
 	if instance.Spec.Networking.Auth.Gateway.Traefik != nil {
-		logLevel = utils.GetValue(instance.Spec.Networking.Auth.Gateway.Traefik.LogLevel, logLevel)
+		logLevel = utils.ValueOrDef(instance.Spec.Networking.Auth.Gateway.Traefik.LogLevel, logLevel)
 	}
 	data := fmt.Sprintf(`
 entrypoints:
@@ -503,13 +512,13 @@ func getGatewayDeploymentSpec(cheCtx *chetypes.CheContext) (*appsv1.Deployment, 
 		},
 	}
 
-	deploy.EnsurePodSecurityStandards(
-		&deployment.Spec.Template.Spec,
+	if err := resources.Deployment.Customize(
+		cheCtx,
+		deployment,
+		cheCtx.CheCluster.Spec.Networking.Auth.Gateway.Deployment,
 		constants.DefaultSecurityContextRunAsUser,
 		constants.DefaultSecurityContextFsGroup,
-	)
-
-	if err := deploy.OverrideDeployment(cheCtx, deployment, cheCtx.CheCluster.Spec.Networking.Auth.Gateway.Deployment); err != nil {
+	); err != nil {
 		return nil, err
 	}
 
@@ -517,7 +526,7 @@ func getGatewayDeploymentSpec(cheCtx *chetypes.CheContext) (*appsv1.Deployment, 
 }
 
 func getContainersSpec(cheCtx *chetypes.CheContext) []corev1.Container {
-	configLabelsMap := utils.GetMapOrDefault(cheCtx.CheCluster.Spec.Networking.Auth.Gateway.ConfigLabels, constants.DefaultSingleHostGatewayConfigMapLabels)
+	configLabelsMap := dwdefaults.GetGatewayWorkspaceConfigMapLabels(cheCtx.CheCluster)
 	gatewayImage := defaults.GetGatewayImage(cheCtx.CheCluster)
 	configSidecarImage := defaults.GetGatewayConfigSidecarImage(cheCtx.CheCluster)
 	configLabels := labels.FormatLabels(configLabelsMap)
@@ -670,14 +679,8 @@ func getTraefikContainerVolumeMounts(instance *chev2.CheCluster) []corev1.Volume
 func getVolumesSpec(instance *chev2.CheCluster) []corev1.Volume {
 	volumes := []corev1.Volume{
 		{
-			Name: "static-config",
-			VolumeSource: corev1.VolumeSource{
-				ConfigMap: &corev1.ConfigMapVolumeSource{
-					LocalObjectReference: corev1.LocalObjectReference{
-						Name: "che-gateway-config",
-					},
-				},
-			},
+			Name:         "static-config",
+			VolumeSource: resources.VolumeSource.FromConfigMap("che-gateway-config"),
 		},
 		{
 			Name: "dynamic-config",
@@ -693,14 +696,8 @@ func getVolumesSpec(instance *chev2.CheCluster) []corev1.Volume {
 
 	if instance.IsAccessTokenConfigured() {
 		volumes = append(volumes, corev1.Volume{
-			Name: "header-rewrite-traefik-plugin",
-			VolumeSource: corev1.VolumeSource{
-				ConfigMap: &corev1.ConfigMapVolumeSource{
-					LocalObjectReference: corev1.LocalObjectReference{
-						Name: "che-gateway-config-header-rewrite-traefik-plugin",
-					},
-				},
-			},
+			Name:         "header-rewrite-traefik-plugin",
+			VolumeSource: resources.VolumeSource.FromConfigMap("che-gateway-config-header-rewrite-traefik-plugin"),
 		})
 	}
 

@@ -40,11 +40,11 @@ at the first `done=false`. Registration order in `controllers/che/checluster_con
 - `CheCluster` — the CR being reconciled
 - `ClusterAPI` — cached and non-cached k8s clients, discovery client, `ClientWrapper` / `NonCachingClientWrapper`
 - `Proxy`, `Authentication` — resolved configuration
-- `IsSelfSignedCertificate`, `CheHost`, `DwoNamespace`
+- `CheHost`, `DwoNamespace`
 
 ### Component Packages (`pkg/deploy/`)
 
-Each Che component has its own package under `pkg/deploy/` (e.g., `dashboard/`, `gateway/`, `postgres/`, `identity-provider/`, `server/`). Each package typically contains:
+Each Che component has its own package under `pkg/deploy/` (e.g., `gateway/`, `server/`) or `pkg/reconciler/` (e.g., `dashboard/`, `oauthclient/`, `plugin-registry/`). Each package typically contains:
 - A reconciler struct implementing `Reconcilable`
 - Kubernetes resource spec builders
 - Tests
@@ -76,7 +76,7 @@ Test helpers in `pkg/common/test/` provide utilities for setting up fake k8s cli
 
 ```bash
 # OpenShift — deploy from sources via OLM
-build/scripts/olm/test-catalog-from-sources.sh
+build/scripts/oc-tests/oc-test.sh --install-from sources
 
 # Minikube
 build/scripts/minikube-tests/test-operator-from-sources.sh

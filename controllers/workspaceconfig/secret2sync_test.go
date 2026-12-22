@@ -14,6 +14,7 @@ package workspace_config
 
 import (
 	"context"
+	"maps"
 	"sync"
 	"testing"
 
@@ -22,11 +23,10 @@ import (
 
 	dwconstants "github.com/devfile/devworkspace-operator/pkg/constants"
 
-	"github.com/eclipse-che/che-operator/pkg/common/utils"
-
 	"k8s.io/apimachinery/pkg/api/errors"
 
 	"github.com/eclipse-che/che-operator/pkg/common/constants"
+	"github.com/eclipse-che/che-operator/pkg/common/infrastructure"
 	"github.com/eclipse-che/che-operator/pkg/common/test"
 	"github.com/stretchr/testify/assert"
 	corev1 "k8s.io/api/core/v1"
@@ -34,7 +34,9 @@ import (
 )
 
 func TestSyncSecrets(t *testing.T) {
-	cheCtx := test.NewCtxBuilder().WithObjects(
+	test.StartOn(infrastructure.OpenShiftV4)
+
+	cheCtx := test.NewCheContextBuilder().WithObjects(
 		&corev1.Secret{
 			TypeMeta: metav1.TypeMeta{
 				Kind:       "Secret",
@@ -58,9 +60,6 @@ func TestSyncSecrets(t *testing.T) {
 		}).Build()
 
 	workspaceConfigReconciler := NewWorkspacesConfigReconciler(
-		cheCtx.ClusterAPI.Client,
-		cheCtx.ClusterAPI.Client,
-		cheCtx.ClusterAPI.Scheme,
 		&namespacecache.NamespaceCache{
 			Client: cheCtx.ClusterAPI.Client,
 			KnownNamespaces: map[string]namespacecache.NamespaceInfo{
@@ -147,8 +146,8 @@ func TestSyncSecrets(t *testing.T) {
 	secret = &corev1.Secret{}
 	err = cheCtx.ClusterAPI.Client.Get(context.TODO(), objectKeyInUserNs, secret)
 	assert.Nil(t, err)
-	utils.AddMap(secret.Annotations, map[string]string{"new-annotation": "new-test"})
-	utils.AddMap(secret.Labels, map[string]string{"new-label": "new-test"})
+	maps.Copy(secret.Annotations, map[string]string{"new-annotation": "new-test"})
+	maps.Copy(secret.Labels, map[string]string{"new-label": "new-test"})
 	err = cheCtx.ClusterAPI.Client.Update(context.TODO(), secret)
 	assert.Nil(t, err)
 
@@ -209,7 +208,9 @@ func TestSyncSecrets(t *testing.T) {
 }
 
 func TestSyncSecretShouldMergeLabelsAndAnnotationsOnUpdate(t *testing.T) {
-	cheCtx := test.NewCtxBuilder().WithObjects(
+	test.StartOn(infrastructure.OpenShiftV4)
+
+	cheCtx := test.NewCheContextBuilder().WithObjects(
 		&corev1.Secret{
 			TypeMeta: metav1.TypeMeta{
 				Kind:       "Secret",
@@ -233,9 +234,6 @@ func TestSyncSecretShouldMergeLabelsAndAnnotationsOnUpdate(t *testing.T) {
 		}).Build()
 
 	workspaceConfigReconciler := NewWorkspacesConfigReconciler(
-		cheCtx.ClusterAPI.Client,
-		cheCtx.ClusterAPI.Client,
-		cheCtx.ClusterAPI.Scheme,
 		&namespacecache.NamespaceCache{
 			Client: cheCtx.ClusterAPI.Client,
 			KnownNamespaces: map[string]namespacecache.NamespaceInfo{
@@ -267,8 +265,8 @@ func TestSyncSecretShouldMergeLabelsAndAnnotationsOnUpdate(t *testing.T) {
 	secret = &corev1.Secret{}
 	err = cheCtx.ClusterAPI.Client.Get(context.TODO(), objectKeyInUserNs, secret)
 	assert.Nil(t, err)
-	utils.AddMap(secret.Labels, map[string]string{"new-label": "new-label-value"})
-	utils.AddMap(secret.Annotations, map[string]string{"new-annotation": "new-annotation-value"})
+	maps.Copy(secret.Labels, map[string]string{"new-label": "new-label-value"})
+	maps.Copy(secret.Annotations, map[string]string{"new-annotation": "new-annotation-value"})
 	err = cheCtx.ClusterAPI.Client.Update(context.TODO(), secret)
 	assert.Nil(t, err)
 
@@ -295,8 +293,8 @@ func TestSyncSecretShouldMergeLabelsAndAnnotationsOnUpdate(t *testing.T) {
 	err = cheCtx.ClusterAPI.Client.Get(context.TODO(), objectKeyInCheNs, secret)
 	assert.Nil(t, err)
 	secret.StringData["a"] = "c"
-	utils.AddMap(secret.Labels, map[string]string{"label": "label-value-2"})
-	utils.AddMap(secret.Annotations, map[string]string{"annotation": "annotation-value-2"})
+	maps.Copy(secret.Labels, map[string]string{"label": "label-value-2"})
+	maps.Copy(secret.Annotations, map[string]string{"annotation": "annotation-value-2"})
 	err = cheCtx.ClusterAPI.Client.Update(context.TODO(), secret)
 	assert.Nil(t, err)
 
@@ -321,7 +319,9 @@ func TestSyncSecretShouldMergeLabelsAndAnnotationsOnUpdate(t *testing.T) {
 }
 
 func TestSyncSecretShouldRespectDWOLabels(t *testing.T) {
-	cheCtx := test.NewCtxBuilder().WithObjects(
+	test.StartOn(infrastructure.OpenShiftV4)
+
+	cheCtx := test.NewCheContextBuilder().WithObjects(
 		&corev1.Secret{
 			TypeMeta: metav1.TypeMeta{
 				Kind:       "Secret",
@@ -339,9 +339,6 @@ func TestSyncSecretShouldRespectDWOLabels(t *testing.T) {
 		}).Build()
 
 	workspaceConfigReconciler := NewWorkspacesConfigReconciler(
-		cheCtx.ClusterAPI.Client,
-		cheCtx.ClusterAPI.Client,
-		cheCtx.ClusterAPI.Scheme,
 		&namespacecache.NamespaceCache{
 			Client: cheCtx.ClusterAPI.Client,
 			KnownNamespaces: map[string]namespacecache.NamespaceInfo{
@@ -371,7 +368,7 @@ func TestSyncSecretShouldRespectDWOLabels(t *testing.T) {
 	secret = &corev1.Secret{}
 	err = cheCtx.ClusterAPI.Client.Get(context.TODO(), objectKeyInUserNs, secret)
 	assert.Nil(t, err)
-	utils.AddMap(secret.Labels, map[string]string{
+	maps.Copy(secret.Labels, map[string]string{
 		dwconstants.DevWorkspaceWatchSecretLabel: "true",
 		dwconstants.DevWorkspaceMountLabel:       "true",
 	})
@@ -396,7 +393,7 @@ func TestSyncSecretShouldRespectDWOLabels(t *testing.T) {
 	secret = &corev1.Secret{}
 	err = cheCtx.ClusterAPI.Client.Get(context.TODO(), objectKeyInCheNs, secret)
 	assert.Nil(t, err)
-	utils.AddMap(secret.Labels, map[string]string{
+	maps.Copy(secret.Labels, map[string]string{
 		dwconstants.DevWorkspaceWatchSecretLabel: "true",
 		dwconstants.DevWorkspaceMountLabel:       "true",
 	})
@@ -419,7 +416,9 @@ func TestSyncSecretShouldRespectDWOLabels(t *testing.T) {
 }
 
 func TestSyncSecretShouldRemoveSomeLabels(t *testing.T) {
-	cheCtx := test.NewCtxBuilder().WithObjects(
+	test.StartOn(infrastructure.OpenShiftV4)
+
+	cheCtx := test.NewCheContextBuilder().WithObjects(
 		&corev1.Secret{
 			TypeMeta: metav1.TypeMeta{
 				Kind:       "Secret",
@@ -437,9 +436,6 @@ func TestSyncSecretShouldRemoveSomeLabels(t *testing.T) {
 		}).Build()
 
 	workspaceConfigReconciler := NewWorkspacesConfigReconciler(
-		cheCtx.ClusterAPI.Client,
-		cheCtx.ClusterAPI.Client,
-		cheCtx.ClusterAPI.Scheme,
 		&namespacecache.NamespaceCache{
 			Client: cheCtx.ClusterAPI.Client,
 			KnownNamespaces: map[string]namespacecache.NamespaceInfo{

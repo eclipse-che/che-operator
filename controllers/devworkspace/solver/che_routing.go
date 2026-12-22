@@ -20,12 +20,14 @@ import (
 	"strings"
 
 	dw "github.com/devfile/api/v2/pkg/apis/workspaces/v1alpha2"
-	k8sclient "github.com/eclipse-che/che-operator/pkg/common/k8s-client"
+	"github.com/eclipse-che/che-operator/pkg/common/chetypes"
+	"github.com/eclipse-che/che-operator/pkg/provision/clientwrapper"
+	"github.com/eclipse-che/che-operator/pkg/provision/resources"
+	"k8s.io/utils/ptr"
 
 	"github.com/eclipse-che/che-operator/pkg/common/constants"
 	defaults "github.com/eclipse-che/che-operator/pkg/common/operator-defaults"
 	"github.com/eclipse-che/che-operator/pkg/common/utils"
-	"github.com/eclipse-che/che-operator/pkg/deploy"
 
 	"github.com/eclipse-che/che-operator/pkg/deploy/gateway"
 	"k8s.io/apimachinery/pkg/api/resource"
@@ -33,7 +35,7 @@ import (
 
 	dwo "github.com/devfile/devworkspace-operator/apis/controller/v1alpha1"
 	"github.com/devfile/devworkspace-operator/controllers/controller/devworkspacerouting/solvers"
-	"github.com/devfile/devworkspace-operator/pkg/common"
+	dwocommon "github.com/devfile/devworkspace-operator/pkg/common"
 	dwconstants "github.com/devfile/devworkspace-operator/pkg/constants"
 	chev2 "github.com/eclipse-che/che-operator/api/v2"
 	dwdefaults "github.com/eclipse-che/che-operator/controllers/devworkspace/defaults"
@@ -57,37 +59,48 @@ const (
 	wsGatewayName                  = "che-gateway"
 )
 
-func (c *CheRoutingSolver) cheSpecObjects(
-	ctx context.Context,
-	cheCluster *chev2.CheCluster,
-	routing *dwo.DevWorkspaceRouting,
-	workspaceMeta solvers.DevWorkspaceMetadata,
-) (solvers.RoutingObjects, error) {
+func (c *CheRoutingSolver) cheSpecObjects(cheCtx *chetypes.CheContext, routing *dwo.DevWorkspaceRouting, workspaceMeta solvers.DevWorkspaceMetadata) (solvers.RoutingObjects, error) {
 	objs := solvers.RoutingObjects{}
 
-	if err := c.provisionServices(ctx, &objs, cheCluster, routing, workspaceMeta); err != nil {
+	// validate the secure endpoints before provisioning anything, so that a misconfigured
+	// endpoint fails the routing with a RoutingInvalid error instead of being retried forever
+	hasOAuthProxyEndpoint, oauthProxyPort, upstreamPort, err := resolveOAuthProxyPorts(routing)
+	if err != nil {
 		return solvers.RoutingObjects{}, err
 	}
 
-	if err := c.provisionRouting(&objs, cheCluster, routing, workspaceMeta); err != nil {
+	if err := c.provisionServices(cheCtx, &objs, routing, workspaceMeta); err != nil {
 		return solvers.RoutingObjects{}, err
 	}
 
-	if err := c.provisionPodAdditions(&objs, cheCluster, routing); err != nil {
+	if err := c.provisionRouting(&objs, cheCtx.CheCluster, routing, workspaceMeta); err != nil {
 		return solvers.RoutingObjects{}, err
+	}
+
+	if err := c.provisionPodAdditions(cheCtx, &objs, routing); err != nil {
+		return solvers.RoutingObjects{}, err
+	}
+
+	if hasOAuthProxyEndpoint {
+		if err := c.provisionOAuthProxyPodAdditions(cheCtx, &objs, routing, oauthProxyPort, upstreamPort); err != nil {
+			return solvers.RoutingObjects{}, err
+		}
+
+		if err := c.provisionOAuthProxyServiceAccount(cheCtx, &objs, routing); err != nil {
+			return solvers.RoutingObjects{}, err
+		}
 	}
 
 	return objs, nil
 }
 
 func (c *CheRoutingSolver) provisionServices(
-	ctx context.Context,
+	cheCtx *chetypes.CheContext,
 	objs *solvers.RoutingObjects,
-	cheCluster *chev2.CheCluster,
 	routing *dwo.DevWorkspaceRouting,
 	workspaceMeta solvers.DevWorkspaceMetadata,
 ) error {
-	services, err := solvers.GetDiscoverableServicesForEndpoints(ctx, routing.Spec.Endpoints, workspaceMeta, c.client)
+	services, err := solvers.GetDiscoverableServicesForEndpoints(cheCtx.Context, routing.Spec.Endpoints, workspaceMeta, c.clusterAPI.NonCachingClient)
 	if err != nil {
 		return fmt.Errorf("failed to generate discoverable Services for DevWorkspaceRouting %s/%s: %w", routing.Namespace, routing.Name, err)
 	}
@@ -95,7 +108,7 @@ func (c *CheRoutingSolver) provisionServices(
 
 	commonService := &corev1.Service{
 		ObjectMeta: v1.ObjectMeta{
-			Name:      common.ServiceName(routing.Spec.DevWorkspaceId),
+			Name:      dwocommon.ServiceName(routing.Spec.DevWorkspaceId),
 			Namespace: routing.Namespace,
 			Labels: map[string]string{
 				dwconstants.DevWorkspaceIDLabel:    routing.Spec.DevWorkspaceId,
@@ -107,7 +120,7 @@ func (c *CheRoutingSolver) provisionServices(
 			Type:     corev1.ServiceTypeClusterIP,
 			Ports: []corev1.ServicePort{
 				{
-					Name:       common.EndpointName("ws-route"),
+					Name:       dwocommon.EndpointName("ws-route"),
 					Protocol:   corev1.ProtocolTCP,
 					Port:       int32(wsGatewayPort),
 					TargetPort: intstr.FromInt(wsGatewayPort),
@@ -117,7 +130,7 @@ func (c *CheRoutingSolver) provisionServices(
 	}
 	objs.Services = append(objs.Services, *commonService)
 
-	additionalLabels := dwdefaults.GetLabelsForComponent(cheCluster, "exposure")
+	additionalLabels := dwdefaults.GetLabelsForComponent(cheCtx.CheCluster, "exposure")
 
 	for i := range objs.Services {
 		// need to use a ref otherwise s would be a copy
@@ -151,10 +164,10 @@ func (c *CheRoutingSolver) provisionRouting(objs *solvers.RoutingObjects, cheClu
 
 	// solvers.RoutingObjects does not currently support ConfigMaps, so we have to actually create it in cluster
 	for _, cm := range configMaps {
-		if err = c.clientWrapper.Sync(
+		if err = c.clusterAPI.ClientWrapper.Sync(
 			context.TODO(),
 			&cm,
-			&k8sclient.SyncOptions{MergeLabels: true, MergeAnnotations: true}); err != nil {
+			&clientwrapper.SyncOptions{MergeLabels: true, MergeAnnotations: true}); err != nil {
 			return err
 		}
 	}
@@ -162,20 +175,17 @@ func (c *CheRoutingSolver) provisionRouting(objs *solvers.RoutingObjects, cheClu
 	return nil
 }
 
-func (c *CheRoutingSolver) provisionPodAdditions(objs *solvers.RoutingObjects, cheCluster *chev2.CheCluster, routing *dwo.DevWorkspaceRouting) error {
+func (c *CheRoutingSolver) provisionPodAdditions(
+	cheCtx *chetypes.CheContext,
+	objs *solvers.RoutingObjects,
+	routing *dwo.DevWorkspaceRouting,
+) error {
 	objs.PodAdditions = &dwo.PodAdditions{
 		Containers: []corev1.Container{},
 		Volumes:    []corev1.Volume{},
 	}
 
-	image := defaults.GetGatewayImage(cheCluster)
-	if cheCluster.Spec.Networking.Auth.Gateway.Deployment != nil {
-		for _, c := range cheCluster.Spec.Networking.Auth.Gateway.Deployment.Containers {
-			if c.Name == constants.GatewayContainerName {
-				image = utils.GetValue(c.Image, image)
-			}
-		}
-	}
+	image := gateway.GetWorkspaceGatewayImage(cheCtx.CheCluster)
 
 	gatewayContainer := &corev1.Container{
 		Name:            wsGatewayName,
@@ -199,26 +209,22 @@ func (c *CheRoutingSolver) provisionPodAdditions(objs *solvers.RoutingObjects, c
 		},
 	}
 
-	if err := deploy.OverrideContainer(routing.GetNamespace(), gatewayContainer, cheCluster.Spec.DevEnvironments.GatewayContainer); err != nil {
+	gatewayContainerOverride := ptr.Deref(cheCtx.CheCluster.Spec.DevEnvironments.GatewayContainer, chev2.Container{})
+
+	containers := []corev1.Container{*gatewayContainer}
+	overrides := []chev2.Container{gatewayContainerOverride}
+	if err := resources.Container.Customize(cheCtx, routing.GetNamespace(), containers, overrides); err != nil {
 		return err
 	}
 
-	objs.PodAdditions.Containers = append(objs.PodAdditions.Containers, *gatewayContainer)
+	objs.PodAdditions.Containers = append(objs.PodAdditions.Containers, containers...)
 
-	// Even though DefaultMode is optional in Kubernetes, DevWorkspace Controller needs it to be explicitly defined.
-	// 420 = 0644 = '-rw-r--r--'
-	defaultMode := int32(420)
-	objs.PodAdditions.Volumes = append(objs.PodAdditions.Volumes, corev1.Volume{
-		Name: wsGatewayName,
-		VolumeSource: corev1.VolumeSource{
-			ConfigMap: &corev1.ConfigMapVolumeSource{
-				LocalObjectReference: corev1.LocalObjectReference{
-					Name: dwdefaults.GetGatewayWorkspaceConfigMapName(routing.Spec.DevWorkspaceId),
-				},
-				DefaultMode: &defaultMode,
-			},
-		},
-	})
+	gatewayCMName := dwdefaults.GetGatewayWorkspaceConfigMapName(routing.Spec.DevWorkspaceId)
+	volume := corev1.Volume{
+		Name:         wsGatewayName,
+		VolumeSource: resources.VolumeSource.FromConfigMap(gatewayCMName),
+	}
+	objs.PodAdditions.Volumes = append(objs.PodAdditions.Volumes, volume)
 
 	return nil
 }
@@ -226,7 +232,7 @@ func (c *CheRoutingSolver) provisionPodAdditions(objs *solvers.RoutingObjects, c
 func (c *CheRoutingSolver) cheExposedEndpoints(gatewayHost string, workspaceID string, componentEndpoints map[string]dwo.EndpointList, routingObj solvers.RoutingObjects) (exposedEndpoints map[string]dwo.ExposedEndpointList, ready bool, err error) {
 	exposedEndpoints = map[string]dwo.ExposedEndpointList{}
 
-	endpointStrategy := getEndpointPathStrategy(c.client, workspaceID, routingObj.Services[0].Namespace, routingObj.Services[0].ObjectMeta.OwnerReferences[0].Name)
+	endpointStrategy := getEndpointPathStrategy(c.clusterAPI.Client, workspaceID, routingObj.Services[0].Namespace, routingObj.Services[0].ObjectMeta.OwnerReferences[0].Name)
 
 	for component, endpoints := range componentEndpoints {
 		for _, endpoint := range endpoints {
@@ -258,12 +264,18 @@ func (c *CheRoutingSolver) cheExposedEndpoints(gatewayHost string, workspaceID s
 			// otherwise it is exposed through the gateway
 			var endpointURL string
 			if infrastructure.IsOpenShift() {
-				route := findRouteForEndpoint(component, endpoint, &routingObj, workspaceID)
+				route, err := findRouteForEndpoint(component, endpoint, &routingObj, workspaceID)
+				if err != nil {
+					return nil, false, err
+				}
 				if route != nil {
 					endpointURL = path.Join(route.Spec.Host, endpoint.Path)
 				}
 			} else {
-				ingress := findIngressForEndpoint(component, endpoint, &routingObj)
+				ingress, err := findIngressForEndpoint(component, endpoint, &routingObj)
+				if err != nil {
+					return nil, false, err
+				}
 				if ingress != nil {
 					endpointURL = path.Join(ingress.Spec.Rules[0].Host, endpoint.Path)
 				}
@@ -326,7 +338,7 @@ func (c *CheRoutingSolver) getGatewayConfigsAndFillRoutingObjects(cheCluster *ch
 	}
 
 	configs := make([]corev1.ConfigMap, 0)
-	endpointStrategy := getEndpointPathStrategy(c.client, workspaceID, routing.Namespace, routing.Name)
+	endpointStrategy := getEndpointPathStrategy(c.clusterAPI.Client, workspaceID, routing.Namespace, routing.Name)
 
 	// first do routing from main che-gateway into workspace service
 	if mainWsRouteConfig, err := provisionMainWorkspaceRoute(cheCluster, routing, cmLabels, endpointStrategy); err != nil {
@@ -442,11 +454,11 @@ func normalize(username string) string {
 func (c *CheRoutingSolver) getInfraSpecificExposer(cheCluster *chev2.CheCluster, routing *dwo.DevWorkspaceRouting, objs *solvers.RoutingObjects, endpointStrategy EndpointStrategy) (func(info *EndpointInfo) error, error) {
 	if infrastructure.IsOpenShift() {
 		exposer := &RouteExposer{}
-		if err := exposer.initFrom(context.TODO(), c.client, cheCluster, routing); err != nil {
+		if err := exposer.initFrom(context.TODO(), c.clusterAPI.Client, cheCluster, routing); err != nil {
 			return nil, err
 		}
 		return func(info *EndpointInfo) error {
-			route, err := exposer.getRouteForService(context.TODO(), info, endpointStrategy, c.client, cheCluster)
+			route, err := exposer.getRouteForService(context.TODO(), info, endpointStrategy, c.clusterAPI.Client, cheCluster)
 			if route != nil {
 				objs.Routes = append(objs.Routes, *route)
 			}
@@ -454,7 +466,7 @@ func (c *CheRoutingSolver) getInfraSpecificExposer(cheCluster *chev2.CheCluster,
 		}, nil
 	} else {
 		exposer := &IngressExposer{}
-		if err := exposer.initFrom(context.TODO(), c.client, cheCluster, routing, c.scheme); err != nil {
+		if err := exposer.initFrom(context.TODO(), c.clusterAPI.Client, cheCluster, routing, c.clusterAPI.Scheme); err != nil {
 			return nil, err
 		}
 		return func(info *EndpointInfo) error {
@@ -480,14 +492,38 @@ func exposeAllEndpoints(cheCluster *chev2.CheCluster, routing *dwo.DevWorkspaceR
 				continue
 			}
 
+			// secure endpoints served by the oauth-proxy sidecar are exposed on the sidecar's
+			// listen port; all the other endpoints on the endpoint targetPort
+			exposedPortName, exposedPort, err := endpointServicePort(e)
+			if err != nil {
+				return nil, err
+			}
+
 			if e.Attributes.GetString(urlRewriteSupportedEndpointAttributeName, nil) != "true" {
-				if !containPort(commonService, int32(e.TargetPort)) {
-					commonService.Spec.Ports = append(commonService.Spec.Ports, corev1.ServicePort{
-						Name:       common.EndpointName(e.Name),
-						Protocol:   corev1.ProtocolTCP,
-						Port:       int32(e.TargetPort),
-						TargetPort: intstr.FromInt(e.TargetPort),
-					})
+				if isOAuthProxyEndpoint(e) {
+					if !containPort(commonService, int32(e.TargetPort)) {
+						// keeps the original endpoint targetPort reachable on the common Service,
+						// but forwards it to the oauth-proxy so in-cluster clients must authenticate too
+						commonService.Spec.Ports = append(commonService.Spec.Ports,
+							corev1.ServicePort{
+								Name:       dwocommon.EndpointName(e.Name),
+								Protocol:   corev1.ProtocolTCP,
+								Port:       int32(e.TargetPort),
+								TargetPort: intstr.FromInt32(exposedPort),
+							},
+						)
+					}
+				}
+
+				if !containPort(commonService, exposedPort) {
+					commonService.Spec.Ports = append(commonService.Spec.Ports,
+						corev1.ServicePort{
+							Name:       exposedPortName,
+							Protocol:   corev1.ProtocolTCP,
+							Port:       exposedPort,
+							TargetPort: intstr.FromInt32(exposedPort),
+						},
+					)
 				}
 			}
 
@@ -502,11 +538,37 @@ func exposeAllEndpoints(cheCluster *chev2.CheCluster, routing *dwo.DevWorkspaceR
 				if err != nil {
 					return nil, err
 				}
+
+				if service != commonService && isOAuthProxyEndpoint(e) {
+					if !containPort(service, exposedPort) {
+						// exposes the oauth-proxy listen port on the endpoint Service,
+						// so that the Route can target it
+						service.Spec.Ports = append(service.Spec.Ports,
+							corev1.ServicePort{
+								Name:       exposedPortName,
+								Protocol:   corev1.ProtocolTCP,
+								Port:       exposedPort,
+								TargetPort: intstr.FromInt32(exposedPort),
+							},
+						)
+					}
+
+					// replace the targetPort of the port in-cluster clients discovered with
+					// the proxy listen port: the port keeps its number, but its traffic now
+					// goes through the oauth-proxy instead of straight to the application
+					for i := range service.Spec.Ports {
+						if service.Spec.Ports[i].Port == int32(e.TargetPort) {
+							service.Spec.Ports[i].TargetPort = intstr.FromInt32(exposedPort)
+							break
+						}
+					}
+				}
+
 				err = ingressExpose(&EndpointInfo{
 					order:         order,
 					componentName: componentName,
 					endpointName:  e.Name,
-					port:          int32(e.TargetPort),
+					port:          exposedPort,
 					scheme:        determineEndpointScheme(e),
 					service:       service,
 					annotations:   e.Annotations,
@@ -558,7 +620,7 @@ log:
 }
 
 func getCommonService(objs *solvers.RoutingObjects, dwId string) *corev1.Service {
-	commonServiceName := common.ServiceName(dwId)
+	commonServiceName := dwocommon.ServiceName(dwId)
 	for i, svc := range objs.Services {
 		if svc.Name == commonServiceName {
 			return &objs.Services[i]
@@ -568,10 +630,10 @@ func getCommonService(objs *solvers.RoutingObjects, dwId string) *corev1.Service
 }
 
 func getEndpointService(objs *solvers.RoutingObjects, endpoint dwo.Endpoint) *corev1.Service {
-	endpointServiceName := common.EndpointName(endpoint.Name)
-	for _, svc := range objs.Services {
-		if svc.Name == endpointServiceName {
-			return &svc
+	endpointServiceName := dwocommon.EndpointName(endpoint.Name)
+	for i := range objs.Services {
+		if objs.Services[i].Name == endpointServiceName {
+			return &objs.Services[i]
 		}
 	}
 	return nil
@@ -726,20 +788,14 @@ func addEndpointToTraefikConfig(componentName string, e dwo.Endpoint, cfg *gatew
 	}
 }
 
-func findServiceForPort(port int32, objs *solvers.RoutingObjects) *corev1.Service {
-	for i := range objs.Services {
-		svc := &objs.Services[i]
-		for j := range svc.Spec.Ports {
-			if svc.Spec.Ports[j].Port == port {
-				return svc
-			}
-		}
+func findIngressForEndpoint(componentName string, endpoint dwo.Endpoint, objs *solvers.RoutingObjects) (*networkingv1.Ingress, error) {
+	// the error can't happen in practice: the endpoint has been validated when the
+	// routing objects were provisioned
+	_, exposedPort, err := endpointServicePort(endpoint)
+	if err != nil {
+		return nil, err
 	}
 
-	return nil
-}
-
-func findIngressForEndpoint(componentName string, endpoint dwo.Endpoint, objs *solvers.RoutingObjects) *networkingv1.Ingress {
 	for i := range objs.Ingresses {
 		ingress := &objs.Ingresses[i]
 
@@ -752,23 +808,33 @@ func findIngressForEndpoint(componentName string, endpoint dwo.Endpoint, objs *s
 			rule := ingress.Spec.Rules[r]
 			for p := range rule.HTTP.Paths {
 				path := rule.HTTP.Paths[p]
-				if path.Backend.Service.Port.Number == int32(endpoint.TargetPort) {
-					return ingress
+				if path.Backend.Service.Port.Number == exposedPort {
+					return ingress, nil
 				}
 			}
 		}
 	}
 
-	return nil
+	return nil, nil
 }
 
-func findRouteForEndpoint(componentName string, endpoint dwo.Endpoint, objs *solvers.RoutingObjects, dwId string) *routeV1.Route {
-	service := findServiceForPort(int32(endpoint.TargetPort), objs)
-	if service == nil {
-		service = getCommonService(objs, dwId)
+func findRouteForEndpoint(componentName string, endpoint dwo.Endpoint, objs *solvers.RoutingObjects, dwId string) (*routeV1.Route, error) {
+	// the error can't happen in practice: the endpoint has been validated when the
+	// routing objects were provisioned
+	_, exposedPort, err := endpointServicePort(endpoint)
+	if err != nil {
+		return nil, err
 	}
-	if service == nil {
-		return nil
+
+	commonService := getCommonService(objs, dwId)
+	if commonService == nil {
+		return nil, fmt.Errorf("could not find the common service for workspace '%s'", dwId)
+	}
+
+	// look the Service up the same way it was chosen when the Route was created
+	service, err := determineEndpointService(objs, endpoint, commonService)
+	if err != nil {
+		return nil, err
 	}
 
 	for r := range objs.Routes {
@@ -777,12 +843,12 @@ func findRouteForEndpoint(componentName string, endpoint dwo.Endpoint, objs *sol
 			route.Annotations[dwdefaults.ConfigAnnotationEndpointName] == endpoint.Name &&
 			route.Spec.To.Kind == "Service" &&
 			route.Spec.To.Name == service.Name &&
-			route.Spec.Port.TargetPort.IntValue() == endpoint.TargetPort {
-			return route
+			route.Spec.Port.TargetPort.IntValue() == int(exposedPort) {
+			return route, nil
 		}
 	}
 
-	return nil
+	return nil, nil
 }
 
 func (c *CheRoutingSolver) cheRoutingFinalize(routing *dwo.DevWorkspaceRouting) error {
@@ -792,7 +858,7 @@ func (c *CheRoutingSolver) cheRoutingFinalize(routing *dwo.DevWorkspaceRouting) 
 		},
 	)
 
-	err := c.client.DeleteAllOf(
+	err := c.clusterAPI.Client.DeleteAllOf(
 		context.TODO(),
 		&corev1.ConfigMap{},
 		&client.DeleteAllOfOptions{
@@ -803,13 +869,13 @@ func (c *CheRoutingSolver) cheRoutingFinalize(routing *dwo.DevWorkspaceRouting) 
 		return err
 	}
 
-	cheCluster, err := deploy.FindCheClusterCRInNamespace(c.client, "")
+	cheCluster, err := resources.CheCluster.Find(context.TODO(), c.clusterAPI.Client)
 	if err != nil {
 		return err
 	}
 
 	if cheCluster != nil {
-		err = c.client.DeleteAllOf(
+		err = c.clusterAPI.Client.DeleteAllOf(
 			context.TODO(),
 			&corev1.ConfigMap{},
 			&client.DeleteAllOfOptions{
@@ -827,7 +893,7 @@ func (c *CheRoutingSolver) cheRoutingFinalize(routing *dwo.DevWorkspaceRouting) 
 func getServiceURL(port int32, workspaceID string, workspaceNamespace string) string {
 	// the default .cluster.local suffix of the internal domain names seems to be configurable, so let's just
 	// not use it so we don't have to know about it...
-	return fmt.Sprintf("http://%s.%s.svc:%d", common.ServiceName(workspaceID), workspaceNamespace, port)
+	return fmt.Sprintf("http://%s.%s.svc:%d", dwocommon.ServiceName(workspaceID), workspaceNamespace, port)
 }
 
 func getPublicURLPrefixForEndpoint(componentName string, endpoint dwo.Endpoint, endpointStrategy EndpointStrategy) string {

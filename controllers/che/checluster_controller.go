@@ -14,17 +14,34 @@ package che
 
 import (
 	"context"
-	"fmt"
+	"errors"
 	"time"
 
+	"github.com/eclipse-che/che-operator/pkg/common/cheerrors"
+	"github.com/eclipse-che/che-operator/pkg/common/cheproxy"
+	"github.com/eclipse-che/che-operator/pkg/common/clusterapi"
 	"github.com/eclipse-che/che-operator/pkg/common/constants"
-	k8sclient "github.com/eclipse-che/che-operator/pkg/common/k8s-client"
-	"github.com/eclipse-che/che-operator/pkg/common/reconciler"
-	agentsandbox "github.com/eclipse-che/che-operator/pkg/deploy/agent-sandbox"
 	"github.com/eclipse-che/che-operator/pkg/deploy/metrics"
-	"github.com/eclipse-che/che-operator/pkg/deploy/networkpolicies"
+	"github.com/eclipse-che/che-operator/pkg/provision/resources"
+	"github.com/eclipse-che/che-operator/pkg/reconciler"
+	"github.com/eclipse-che/che-operator/pkg/reconciler/agentsandbox"
+	"github.com/eclipse-che/che-operator/pkg/reconciler/consolelink"
+	containercapabilities "github.com/eclipse-che/che-operator/pkg/reconciler/container-capabilities"
+	"github.com/eclipse-che/che-operator/pkg/reconciler/dashboard"
+	dwonamespace "github.com/eclipse-che/che-operator/pkg/reconciler/dwo-namespace"
+	editorsdefinitions "github.com/eclipse-che/che-operator/pkg/reconciler/editors-definitions"
+	"github.com/eclipse-che/che-operator/pkg/reconciler/labelbackfill"
+	"github.com/eclipse-che/che-operator/pkg/reconciler/networkpolicy"
+	"github.com/eclipse-che/che-operator/pkg/reconciler/oauthclient"
+	pluginregistry "github.com/eclipse-che/che-operator/pkg/reconciler/plugin-registry"
+	"github.com/eclipse-che/che-operator/pkg/reconciler/proxyconfig"
+	"github.com/eclipse-che/che-operator/pkg/reconciler/selfsignedcert"
+	"github.com/eclipse-che/che-operator/pkg/reconciler/specmigration"
+	securityv1 "github.com/openshift/api/security/v1"
 	monitoringv1 "github.com/prometheus-operator/prometheus-operator/pkg/apis/monitoring/v1"
+	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/utils/ptr"
+	"sigs.k8s.io/controller-runtime/pkg/builder"
 	"sigs.k8s.io/controller-runtime/pkg/controller"
 
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
@@ -32,38 +49,27 @@ import (
 	"github.com/eclipse-che/che-operator/pkg/deploy/devworkspace"
 	imagepuller "github.com/eclipse-che/che-operator/pkg/deploy/image-puller"
 
-	editorsdefinitions "github.com/eclipse-che/che-operator/pkg/deploy/editors-definitions"
-
 	"github.com/eclipse-che/che-operator/pkg/common/chetypes"
 	"github.com/eclipse-che/che-operator/pkg/common/infrastructure"
 	"github.com/eclipse-che/che-operator/pkg/common/utils"
-	"github.com/eclipse-che/che-operator/pkg/deploy"
-	"github.com/eclipse-che/che-operator/pkg/deploy/consolelink"
-	containerbuild "github.com/eclipse-che/che-operator/pkg/deploy/container-capabilities"
-	"github.com/eclipse-che/che-operator/pkg/deploy/dashboard"
-	"github.com/eclipse-che/che-operator/pkg/deploy/devfileregistry"
 	"github.com/eclipse-che/che-operator/pkg/deploy/gateway"
-	identityprovider "github.com/eclipse-che/che-operator/pkg/deploy/identity-provider"
-	"github.com/eclipse-che/che-operator/pkg/deploy/migration"
 	"github.com/eclipse-che/che-operator/pkg/deploy/openvsx"
 	openvsxdatabase "github.com/eclipse-che/che-operator/pkg/deploy/openvsx/openvsx-database"
 	openvsxserver "github.com/eclipse-che/che-operator/pkg/deploy/openvsx/openvsx-server"
-	"github.com/eclipse-che/che-operator/pkg/deploy/pluginregistry"
-	"github.com/eclipse-che/che-operator/pkg/deploy/postgres"
-	"github.com/eclipse-che/che-operator/pkg/deploy/rbac"
 	"github.com/eclipse-che/che-operator/pkg/deploy/server"
 	"github.com/eclipse-che/che-operator/pkg/deploy/tls"
 
 	chev2 "github.com/eclipse-che/che-operator/api/v2"
 	"github.com/go-logr/logr"
+	configv1 "github.com/openshift/api/config/v1"
+	consolev1 "github.com/openshift/api/console/v1"
+	oauthv1 "github.com/openshift/api/oauth/v1"
 	routev1 "github.com/openshift/api/route/v1"
 	appsv1 "k8s.io/api/apps/v1"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	networking "k8s.io/api/networking/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
-	k8sruntime "k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/client-go/discovery"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
@@ -71,86 +77,68 @@ import (
 
 // CheClusterReconciler reconciles a CheCluster object
 type CheClusterReconciler struct {
-	Log    logr.Logger
-	Scheme *k8sruntime.Scheme
-
-	// This client, initialized using mgr.Client() above, is a split client
-	// that reads objects from the cache and writes to the apiserver
-	client client.Client
-
-	// This client, is a simple client
-	// that reads objects without using the cache,
-	// to simply read objects that we don't intend
-	// to further watch
-	nonCachedClient client.Client
-	// A discovery client to check for the existence of certain APIs registered
-	// in the API Server
-	discoveryClient   discovery.DiscoveryInterface
+	Log               logr.Logger
+	clusterAPI        *clusterapi.ClusterAPI
 	reconcilerManager *reconciler.ReconcilerManager
 	// the namespace to which to limit the reconciliation. If empty, all namespaces are considered
 	namespace string
 }
 
 // NewReconciler returns a new CheClusterReconciler
-func NewReconciler(
-	k8sclient client.Client,
-	noncachedClient client.Client,
-	discoveryClient discovery.DiscoveryInterface,
-	scheme *k8sruntime.Scheme,
-	namespace string) *CheClusterReconciler {
-
+func NewReconciler(namespace string) *CheClusterReconciler {
 	reconcilerManager := reconciler.NewReconcilerManager()
 
 	// order does matter
-	reconcilerManager.AddReconciler(migration.NewMigrator())
-	reconcilerManager.AddReconciler(migration.NewCheClusterDefaultsCleaner())
-	reconcilerManager.AddReconciler(NewCheClusterValidator())
-	reconcilerManager.AddReconciler(tls.NewCertificatesReconciler())
-	reconcilerManager.AddReconciler(tls.NewTlsSecretReconciler())
-	reconcilerManager.AddReconciler(devworkspace.NewDevWorkspaceConfigReconciler())
-	reconcilerManager.AddReconciler(rbac.NewGatewayPermissionsReconciler())
 
-	if infrastructure.IsOpenShift() {
-		reconcilerManager.AddReconciler(networkpolicies.NewNetworkPoliciesReconciler())
-	}
+	// must be first: populates cheCtx.DWONamespace used by subsequent reconcilers
+	reconcilerManager.AddReconciler(dwonamespace.NewReconciler())
+
+	reconcilerManager.AddReconciler(labelbackfill.NewReconciler())
+	reconcilerManager.AddReconciler(specmigration.NewReconciler())
+	reconcilerManager.AddReconciler(proxyconfig.NewReconciler())
 
 	// we have to expose che endpoint independently of syncing other server
 	// resources since che host is used for dashboard deployment and che config map
 	reconcilerManager.AddReconciler(server.NewCheHostReconciler())
+	// detect whether a self-signed certificate is used right after the che endpoint
+	// is exposed since the che route/ingress is used to get the certificates chain
+	reconcilerManager.AddReconciler(selfsignedcert.NewReconciler())
+	reconcilerManager.AddReconciler(tls.NewCertificatesReconciler())
+
+	reconcilerManager.AddReconciler(devworkspace.NewDevWorkspaceConfigReconciler())
+	reconcilerManager.AddReconciler(gateway.NewGatewayPermissionsReconciler())
+	reconcilerManager.AddReconciler(&networkpolicy.NetworkPoliciesReconciler{})
 	reconcilerManager.AddReconciler(server.NewBaseDomainReconciler())
-	reconcilerManager.AddReconciler(postgres.NewPostgresReconciler())
 	if infrastructure.IsOpenShiftOAuthEnabled() {
-		reconcilerManager.AddReconciler(identityprovider.NewIdentityProviderReconciler())
+		reconcilerManager.AddReconciler(oauthclient.NewReconciler())
 	}
-	reconcilerManager.AddReconciler(devfileregistry.NewDevfileRegistryReconciler())
-	reconcilerManager.AddReconciler(pluginregistry.NewPluginRegistryReconciler())
+	reconcilerManager.AddReconciler(pluginregistry.NewReconciler())
 	reconcilerManager.AddReconciler(openvsx.NewOpenVSXSecretReconciler())
 	reconcilerManager.AddReconciler(openvsxdatabase.NewOpenVSXDatabaseReconciler())
 	reconcilerManager.AddReconciler(openvsxserver.NewOpenVSXServerReconciler())
-	reconcilerManager.AddReconciler(editorsdefinitions.NewEditorsDefinitionsReconciler())
-	reconcilerManager.AddReconciler(dashboard.NewDashboardReconciler())
+	reconcilerManager.AddReconciler(editorsdefinitions.NewReconciler())
+	reconcilerManager.AddReconciler(dashboard.NewReconciler())
 	reconcilerManager.AddReconciler(gateway.NewGatewayReconciler())
 	reconcilerManager.AddReconciler(server.NewCheServerReconciler())
 	reconcilerManager.AddReconciler(imagepuller.NewImagePuller())
 
 	if infrastructure.IsOpenShift() {
-		reconcilerManager.AddReconciler(containerbuild.NewContainerCapabilitiesReconciler())
-		reconcilerManager.AddReconciler(consolelink.NewConsoleLinkReconciler())
+		reconcilerManager.AddReconciler(containercapabilities.NewReconciler())
 	}
 
-	reconcilerManager.AddReconciler(agentsandbox.NewAgentSandboxReconciler())
+	if infrastructure.IsConsoleLinkEnabled() {
+		reconcilerManager.AddReconciler(consolelink.NewReconciler())
+	}
+
+	reconcilerManager.AddReconciler(agentsandbox.NewReconciler())
 
 	if infrastructure.IsServiceMonitorEnabled() {
 		reconcilerManager.AddReconciler(metrics.NewMetricsReconciler())
 	}
 
 	return &CheClusterReconciler{
-		Scheme: scheme,
-		Log:    ctrl.Log.WithName("controllers").WithName("CheCluster"),
-
-		client:            k8sclient,
-		nonCachedClient:   noncachedClient,
-		discoveryClient:   discoveryClient,
+		Log:               ctrl.Log.WithName("controllers").WithName("CheCluster"),
+		clusterAPI:        clusterapi.Get(),
 		namespace:         namespace,
 		reconcilerManager: reconcilerManager,
 	}
@@ -159,7 +147,7 @@ func NewReconciler(
 // SetupWithManager sets up the controller with the Manager.
 func (r *CheClusterReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	var toTrustedBundleConfigMapRequestMapper handler.MapFunc = func(ctx context.Context, obj client.Object) []reconcile.Request {
-		isTrusted, reconcileRequest := IsTrustedBundleConfigMap(r.client, r.namespace, obj)
+		isTrusted, reconcileRequest := IsTrustedBundleConfigMap(ctx, r.clusterAPI.Client, obj)
 		if isTrusted {
 			return []reconcile.Request{reconcileRequest}
 		}
@@ -167,8 +155,50 @@ func (r *CheClusterReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	}
 
 	var toEclipseCheRelatedObjRequestMapper handler.MapFunc = func(ctx context.Context, obj client.Object) []reconcile.Request {
-		isEclipseCheRelatedObj, reconcileRequest := IsEclipseCheRelatedObj(r.client, r.namespace, obj)
+		isEclipseCheRelatedObj, reconcileRequest := IsEclipseCheRelatedObj(ctx, r.clusterAPI.Client, obj)
 		if isEclipseCheRelatedObj {
+			return []reconcile.Request{reconcileRequest}
+		}
+		return []reconcile.Request{}
+	}
+
+	var toDevWorkspaceOperatorPodRequestMapper handler.MapFunc = func(
+		ctx context.Context,
+		obj client.Object,
+	) []reconcile.Request {
+		isDevWorkspaceOperatorPod, reconcileRequest := mapDevWorkspaceOperatorPodToCheCluster(ctx, r.clusterAPI.Client, obj)
+		if isDevWorkspaceOperatorPod {
+			return []reconcile.Request{reconcileRequest}
+		}
+		return []reconcile.Request{}
+	}
+
+	var toOperatorManagedObjRequestMapper handler.MapFunc = func(ctx context.Context, obj client.Object) []reconcile.Request {
+		isOperatorManagedObj, reconcileRequest := IsOperatorManaged(ctx, r.clusterAPI.Client, obj)
+		if isOperatorManagedObj {
+			return []reconcile.Request{reconcileRequest}
+		}
+		return []reconcile.Request{}
+	}
+
+	var toOperatorManagedClusterObjRequestMapper handler.MapFunc = func(
+		ctx context.Context,
+		obj client.Object,
+	) []reconcile.Request {
+		isOperatorManagedClusterObj, reconcileRequest := mapOperatorManagedClusterObjToCheCluster(
+			ctx,
+			r.clusterAPI.Client,
+			obj,
+		)
+		if isOperatorManagedClusterObj {
+			return []reconcile.Request{reconcileRequest}
+		}
+		return []reconcile.Request{}
+	}
+
+	var toClusterProxyRequestMapper handler.MapFunc = func(ctx context.Context, obj client.Object) []reconcile.Request {
+		isClusterProxy, reconcileRequest := IsClusterProxy(ctx, r.clusterAPI.Client, obj)
+		if isClusterProxy {
 			return []reconcile.Request{reconcileRequest}
 		}
 		return []reconcile.Request{}
@@ -193,12 +223,45 @@ func (r *CheClusterReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		).
 		Watches(&corev1.ConfigMap{},
 			handler.EnqueueRequestsFromMapFunc(toEclipseCheRelatedObjRequestMapper),
+		).
+		// Reconcile when the DevWorkspace Operator controller pod changes, e.g. on a DevWorkspace Operator update,
+		// so that the image puller pre-pulls its current project clone image.
+		Watches(&corev1.Pod{},
+			handler.EnqueueRequestsFromMapFunc(toDevWorkspaceOperatorPodRequestMapper),
+			builder.WithPredicates(devWorkspaceOperatorPodPredicates),
+		).
+		Watches(&rbacv1.ClusterRole{},
+			handler.EnqueueRequestsFromMapFunc(toOperatorManagedClusterObjRequestMapper),
+			builder.WithPredicates(operatorManagedClusterObjPredicates),
+		).
+		Watches(&rbacv1.ClusterRoleBinding{},
+			handler.EnqueueRequestsFromMapFunc(toOperatorManagedClusterObjRequestMapper),
+			builder.WithPredicates(operatorManagedClusterObjPredicates),
 		)
 
 	if infrastructure.IsOpenShift() {
 		bld.Owns(&routev1.Route{})
+		bld.Watches(&configv1.Proxy{},
+			handler.EnqueueRequestsFromMapFunc(toClusterProxyRequestMapper),
+		)
+		bld.Watches(&securityv1.SecurityContextConstraints{},
+			handler.EnqueueRequestsFromMapFunc(toOperatorManagedObjRequestMapper),
+		)
 	} else {
 		bld.Owns(&networking.Ingress{})
+	}
+
+	if infrastructure.IsOpenShiftOAuthEnabled() {
+		bld.Watches(&oauthv1.OAuthClient{},
+			handler.EnqueueRequestsFromMapFunc(toOperatorManagedClusterObjRequestMapper),
+			builder.WithPredicates(operatorManagedClusterObjPredicates),
+		)
+	}
+
+	if infrastructure.IsConsoleLinkEnabled() {
+		bld.Watches(&consolev1.ConsoleLink{},
+			handler.EnqueueRequestsFromMapFunc(toOperatorManagedObjRequestMapper),
+		)
 	}
 
 	if infrastructure.IsServiceMonitorEnabled() {
@@ -206,7 +269,7 @@ func (r *CheClusterReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	}
 
 	if r.namespace != "" {
-		bld = bld.WithEventFilter(utils.InNamespaceEventFilter(r.namespace))
+		bld = bld.WithEventFilter(inNamespaceOrDevWorkspaceOperatorPodEventFilter(r.namespace))
 	}
 
 	// Use controller.TypedOptions to allow to configure 2 controllers for same object being reconciled
@@ -225,36 +288,43 @@ func (r *CheClusterReconciler) SetupWithManager(mgr ctrl.Manager) error {
 func (r *CheClusterReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
 	_ = r.Log.WithValues("checluster", req.NamespacedName)
 
-	clusterAPI := chetypes.ClusterAPI{
-		Client:                  r.client,
-		NonCachingClient:        r.nonCachedClient,
-		DiscoveryClient:         r.discoveryClient,
-		Scheme:                  r.Scheme,
-		ClientWrapper:           k8sclient.NewK8sClient(r.client, r.Scheme),
-		NonCachingClientWrapper: k8sclient.NewK8sClient(r.nonCachedClient, r.Scheme),
-	}
-
-	// Fetch the CheCluster instance
-	checluster, err := deploy.FindCheClusterCRInNamespace(r.client, req.Namespace)
-	if checluster == nil {
-		r.Log.Info("CheCluster Custom Resource not found.")
-		return ctrl.Result{}, nil
-	} else if err != nil {
-		// Error reading the object - requeue the request.
-		return ctrl.Result{}, err
-	}
-
 	cheCtx := &chetypes.CheContext{
-		ClusterAPI: clusterAPI,
-		CheCluster: checluster,
 		Context:    ctx,
+		CheCluster: &chev2.CheCluster{},
+		Proxy:      &cheproxy.Proxy{},
+		ClusterAPI: r.clusterAPI,
 	}
 
-	// Resolve proxy configuration
-	cheCtx.Proxy, err = GetProxyConfiguration(cheCtx)
+	err := r.clusterAPI.Client.Get(ctx, req.NamespacedName, cheCtx.CheCluster)
 	if err != nil {
-		r.Log.Error(err, "Error on reading proxy configuration")
+		if k8serrors.IsNotFound(err) {
+			return ctrl.Result{}, nil
+		}
+		r.Log.Error(err, "Failed to get CheCluster")
 		return ctrl.Result{}, err
+	}
+
+	// Ensure the CheCluster is not deleted until the operator
+	// cleans up all related resources
+	if cheCtx.CheCluster.DeletionTimestamp.IsZero() {
+		if err := resources.CheCluster.AddFinalizer(cheCtx, constants.Finalizer); err != nil {
+			return r.requeueOnConflict(err)
+		}
+	} else {
+		cheCtx.CheCluster.Status.ChePhase = chev2.ClusterPhasePendingDeletion
+		if err := resources.CheCluster.SyncStatus(cheCtx); err != nil {
+			return r.requeueOnConflict(err)
+		}
+		if err := r.reconcilerManager.FinalizeAll(cheCtx); err != nil {
+			return r.requeueOnConflict(err)
+		}
+
+		// Removes remaining finalizers, which prevent CheCluster from deletion
+		if err := resources.CheCluster.RemoveAllFinalizers(cheCtx); err != nil {
+			return r.requeueOnConflict(err)
+		}
+
+		return ctrl.Result{}, nil
 	}
 
 	// Resolve authentication configuration
@@ -264,59 +334,72 @@ func (r *CheClusterReconciler) Reconcile(ctx context.Context, req ctrl.Request) 
 		return ctrl.Result{}, err
 	}
 
-	cheCtx.DWONamespace, err = devworkspace.GetDevWorkspaceOperatorNamespace(ctx, clusterAPI.ClientWrapper)
-	if err != nil {
-		return ctrl.Result{}, fmt.Errorf("failed to get DevWorkspaceOperator namespace: %w", err)
-	}
-	if cheCtx.DWONamespace == "" {
-		r.Log.Info("DevWorkspaceOperator namespace not found, requeuing.")
-		return ctrl.Result{RequeueAfter: 10 * time.Second}, nil
-	}
+	result, done, recErr := r.reconcilerManager.ReconcileAll(cheCtx)
+	if recErr != nil {
+		if retryErr, ok := errors.AsType[*cheerrors.RetryError](recErr); ok {
+			r.Log.Info("Reconcile failed with a retryable error, requeuing", "error", recErr.Error())
 
-	// Detect whether self-signed certificate is used
-	cheCtx.IsSelfSignedCertificate, err = tls.IsSelfSignedCertificateUsed(cheCtx)
-	if err != nil {
-		r.Log.Error(err, "Failed to detect if self-signed certificate used.")
-		return ctrl.Result{}, err
-	}
+			cheCtx.CheCluster.Status.Reason = chev2.InstallOrUpdateRetrying
+			cheCtx.CheCluster.Status.Message = retryErr.Message
 
-	if cheCtx.CheCluster.DeletionTimestamp.IsZero() {
-		result, done, err := r.reconcilerManager.ReconcileAll(cheCtx)
-		if done {
-			// Clean up status if so
-			if err := deploy.SetStatusDetails(cheCtx, "", ""); err != nil {
-				return ctrl.Result{}, err
-			}
+			recErr = nil
+			result = ctrl.Result{RequeueAfter: utils.ValueOrDef(retryErr.RequeueAfter, time.Second)}
+		} else if notReadyErr, ok := errors.AsType[*cheerrors.NotReadyError](recErr); ok {
+			r.Log.Info(notReadyErr.Error())
 
-			r.Log.Info("Successfully reconciled.")
-			return ctrl.Result{}, nil
+			// A resource being not ready is not a failure but a normal part of provisioning.
+			// Error message or reason are not set
+
+			// Clear previous error.
+			cheCtx.CheCluster.Status.Reason = ""
+			cheCtx.CheCluster.Status.Message = ""
+
+			recErr = nil
+			result = ctrl.Result{RequeueAfter: utils.ValueOrDef(notReadyErr.RequeueAfter, time.Second)}
+		} else if k8serrors.IsConflict(recErr) {
+			r.Log.Info("Reconcile failed with a conflict error, requeuing", "error", recErr.Error())
+
+			// Conflicts are harmless and are normal part of provisioning.
+			// Error message or reason are not set
+
+			// Clear previous error.
+			cheCtx.CheCluster.Status.Reason = ""
+			cheCtx.CheCluster.Status.Message = ""
+
+			recErr = nil
+			result = ctrl.Result{RequeueAfter: time.Second}
 		} else {
-			if err != nil {
-				errMsg := "Failed to reconcile CheCluster resources. The installation is not completed. Check operator logs for details."
-				r.Log.Error(err, errMsg)
-
-				if err := deploy.SetStatusDetails(cheCtx, constants.InstallOrUpdateFailed, errMsg); err != nil {
-					return ctrl.Result{}, err
-				}
-			}
-
-			return result, err
-		}
-	} else {
-		cheCtx.CheCluster.Status.ChePhase = chev2.ClusterPhasePendingDeletion
-		if err = deploy.UpdateCheCRStatus(cheCtx, "ChePhase", chev2.ClusterPhasePendingDeletion); err != nil {
-			return ctrl.Result{}, err
+			cheCtx.CheCluster.Status.Reason = chev2.InstallOrUpdateFailed
+			cheCtx.CheCluster.Status.Message = "Failed to reconcile CheCluster, the installation is not completed. Check logs for details."
 		}
 
-		done := r.reconcilerManager.FinalizeAll(cheCtx)
-		if done {
-			// Removes remaining finalizers, which prevent CheCluster from deletion
-			if err := deploy.CleanUpAllFinalizers(cheCtx); err != nil {
-				return ctrl.Result{}, err
-			}
-			return ctrl.Result{}, nil
-		} else {
-			return ctrl.Result{RequeueAfter: time.Second}, nil
+		if err := resources.CheCluster.SyncStatus(cheCtx); err != nil {
+			r.Log.Error(err, "Failed to update CheCluster status")
 		}
+
+		return result, recErr
 	}
+
+	cheCtx.CheCluster.Status.Reason = ""
+	cheCtx.CheCluster.Status.Message = ""
+	if err := resources.CheCluster.SyncStatus(cheCtx); err != nil {
+		return r.requeueOnConflict(err)
+	}
+
+	if done {
+		r.Log.Info("Successfully reconciled.")
+		return ctrl.Result{}, nil
+	}
+
+	return result, nil
+}
+
+// requeueOnConflict converts a conflict error into a short requeue,
+// and passes any other error through unchanged.
+func (r *CheClusterReconciler) requeueOnConflict(err error) (ctrl.Result, error) {
+	if k8serrors.IsConflict(err) {
+		r.Log.Info("Update conflict, requeuing", "error", err.Error())
+		return ctrl.Result{RequeueAfter: time.Second}, nil
+	}
+	return ctrl.Result{}, err
 }

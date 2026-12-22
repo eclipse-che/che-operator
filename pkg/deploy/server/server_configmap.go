@@ -26,10 +26,10 @@ import (
 	"github.com/eclipse-che/che-operator/pkg/common/constants"
 	"github.com/eclipse-che/che-operator/pkg/common/diffs"
 	"github.com/eclipse-che/che-operator/pkg/common/infrastructure"
-	k8sclient "github.com/eclipse-che/che-operator/pkg/common/k8s-client"
 	defaults "github.com/eclipse-che/che-operator/pkg/common/operator-defaults"
 	"github.com/eclipse-che/che-operator/pkg/common/utils"
 	"github.com/eclipse-che/che-operator/pkg/deploy"
+	"github.com/eclipse-che/che-operator/pkg/provision/clientwrapper"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
@@ -83,7 +83,7 @@ func (s *CheServerReconciler) syncConfigMap(cheCtx *chetypes.CheContext) (bool, 
 	err = cheCtx.ClusterAPI.ClientWrapper.Sync(
 		context.TODO(),
 		cm,
-		&k8sclient.SyncOptions{DiffOpts: diffs.ConfigMapEnsureLabels},
+		&clientwrapper.SyncOptions{DiffOpts: diffs.ConfigMapEnsureLabels},
 	)
 
 	return err == nil, err
@@ -114,12 +114,9 @@ func (s *CheServerReconciler) getConfigMapData(cheCtx *chetypes.CheContext) (che
 		cheInfrastructure = "kubernetes"
 	}
 
-	javaOpts := constants.DefaultJavaOpts
-	if cheCtx.Proxy.HttpProxy != "" {
-		javaOpts += deploy.GenerateProxyJavaOpts(cheCtx.Proxy, cheCtx.Proxy.NoProxy)
-	}
+	javaOpts := constants.DefaultJavaOpts + cheCtx.Proxy.AsJavaOpts()
 
-	cheLogLevel := utils.GetValue(
+	cheLogLevel := utils.ValueOrDef(
 		cheCtx.CheCluster.Spec.Components.CheServer.LogLevel,
 		constants.DefaultServerLogLevel,
 	)
@@ -196,6 +193,12 @@ func (s *CheServerReconciler) getConfigMapData(cheCtx *chetypes.CheContext) (che
 	if err := s.updateServerEndpointsEnv(cheCtx, cheEnv); err != nil {
 		return nil, err
 	}
+
+	// Updates `CHE_OAUTH_TOKEN__REFRESH_<...>`
+	s.updateOauthTokenRefreshEnv(cheCtx, cheEnv)
+
+	// Updates `CHE_ALLOWED__SOURCES__URLS`
+	s.updateAllowedSourcesEnv(cheCtx, cheEnv)
 
 	if infrastructure.IsOpenShiftExternalAuth() {
 		s.updateOIDCClaimMappings(cheCtx, cheEnv)
@@ -315,6 +318,43 @@ func (s *CheServerReconciler) updateServerEndpointsEnv(cheCtx *chetypes.CheConte
 	}
 
 	return nil
+}
+
+// updateOauthTokenRefreshEnv propagates `spec.gitServices.oauthTokenRefresh` to the Che server
+// as the `che.oauth.token_refresh.<...>` properties. Fields that are not set fall back to the
+// operator defaults, so that the properties are always present in the ConfigMap.
+func (s *CheServerReconciler) updateOauthTokenRefreshEnv(cheCtx *chetypes.CheContext, cheEnv map[string]string) {
+	enabled := constants.DefaultOauthTokenRefreshEnabled
+	periodSec := constants.DefaultOauthTokenRefreshPeriodSec
+
+	if oauthTokenRefresh := cheCtx.CheCluster.Spec.GitServices.OauthTokenRefresh; oauthTokenRefresh != nil {
+		if oauthTokenRefresh.Enabled != nil {
+			enabled = *oauthTokenRefresh.Enabled
+		}
+
+		if oauthTokenRefresh.PeriodSec != nil {
+			periodSec = *oauthTokenRefresh.PeriodSec
+		}
+	}
+
+	cheEnv["CHE_OAUTH_TOKEN__REFRESH_ENABLED"] = strconv.FormatBool(enabled)
+	cheEnv["CHE_OAUTH_TOKEN__REFRESH_PERIOD__SEC"] = strconv.FormatInt(int64(periodSec), 10)
+}
+
+// updateAllowedSourcesEnv propagates `spec.devEnvironments.allowedSources.urls` to the Che server
+// as the `che.allowed_sources_urls` property. The property is left untouched when no URL is configured,
+// so that the Che server default applies.
+func (s *CheServerReconciler) updateAllowedSourcesEnv(cheCtx *chetypes.CheContext, cheEnv map[string]string) {
+	if cheCtx.CheCluster.Spec.DevEnvironments.AllowedSources == nil {
+		return
+	}
+
+	urls := cheCtx.CheCluster.Spec.DevEnvironments.AllowedSources.Urls
+	if len(urls) == 0 {
+		return
+	}
+
+	cheEnv["CHE_ALLOWED__SOURCES__URLS"] = strings.Join(urls, ",")
 }
 
 func (s *CheServerReconciler) updateOIDCClaimMappings(cheCtx *chetypes.CheContext, cheEnv map[string]string) {

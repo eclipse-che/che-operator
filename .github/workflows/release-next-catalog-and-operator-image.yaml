@@ -1,5 +1,5 @@
 #
-# Copyright (c) 2019-2023 Red Hat, Inc.
+# Copyright (c) 2019-2026 Red Hat, Inc.
 # This program and the accompanying materials are made
 # available under the terms of the Eclipse Public License 2.0
 # which is available at https://www.eclipse.org/legal/epl-2.0/
@@ -11,6 +11,7 @@
 #
 
 name: Release next catalog
+run-name: Release next catalog for ${{ github.ref_name }} @ ${{ github.sha }}
 on:
   # manual trigger if required
   workflow_dispatch:
@@ -33,6 +34,21 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+
+      - name: Display release parameters
+        env:
+          REASON: ${{ inputs.reason }}
+          REF_NAME: ${{ github.ref_name }}
+          COMMIT_SHA: ${{ github.sha }}
+          TRIGGERED_BY: ${{ github.actor }}
+        run: |
+          echo "=== Release Parameters ==="
+          echo "Reason: ${REASON}"
+          echo "Branch: ${REF_NAME}"
+          echo "Commit SHA: ${COMMIT_SHA}"
+          echo "Triggered by: ${TRIGGERED_BY}"
+          echo "=========================="
+
       - name: Set up QEMU
         uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3.7.0
       - name: Set up Docker Buildx
@@ -81,11 +97,12 @@ jobs:
           registry: quay.io
       - name: Build catalog source
         run: |
-          ${GITHUB_WORKSPACE}/build/scripts/olm/release-catalog.sh \
+          ${GITHUB_WORKSPACE}/build/scripts/release/release-catalog.sh \
             --channel next \
             --image-tool docker \
             --multi-arch \
-            --catalog-image quay.io/eclipse/eclipse-che-olm-catalog:next
+            --catalog-image quay.io/eclipse/eclipse-che-olm-catalog:next \
+            --force
 
   build-catalog-with-digest:
     runs-on: ubuntu-24.04
@@ -107,6 +124,8 @@ jobs:
           username: ${{ secrets.QUAY_USERNAME }}
           password: ${{ secrets.QUAY_PASSWORD }}
           registry: quay.io
+      - name: Install podman
+        run: sudo apt-get install -y podman
       - name: Build catalog source
         run: |
           ${GITHUB_WORKSPACE}/build/scripts/release/editors-definitions.sh update-manager-yaml \
@@ -116,9 +135,14 @@ jobs:
             --index-json-url "https://raw.githubusercontent.com/eclipse-che/che-dashboard/main/packages/devfile-registry/air-gap/index.json"
           make update-dev-resources
           ${GITHUB_WORKSPACE}/build/scripts/release/addDigests.sh -s $(make csv-path CHANNEL=next) -t next
-          ${GITHUB_WORKSPACE}/build/scripts/olm/release-catalog.sh \
+          # Check the images the next channel ships before the next-digest bundle and catalog
+          # are published. Dev Spaces replaces these with downstream images, so this is not a
+          # downstream gate.
+          ${GITHUB_WORKSPACE}/build/scripts/release/checkPinnedImages.sh --csv $(make csv-path CHANNEL=next)
+          ${GITHUB_WORKSPACE}/build/scripts/release/release-catalog.sh \
             --channel next \
             --image-tool docker \
             --multi-arch \
             --catalog-image quay.io/eclipse/eclipse-che-olm-catalog:next-digest \
-            --bundle-image quay.io/eclipse/eclipse-che-olm-bundle:$(make bundle-version CHANNEL=next)-digest
+            --bundle-image quay.io/eclipse/eclipse-che-olm-bundle:$(make bundle-version CHANNEL=next)-digest \
+            --force

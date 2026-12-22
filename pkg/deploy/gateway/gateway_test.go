@@ -19,13 +19,16 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eclipse-che/che-operator/pkg/common/clusterapi"
+	"github.com/eclipse-che/che-operator/pkg/common/infrastructure"
+	"github.com/eclipse-che/che-operator/pkg/common/test"
 	"k8s.io/utils/ptr"
 
 	chev2 "github.com/eclipse-che/che-operator/api/v2"
 	"github.com/eclipse-che/che-operator/pkg/common/chetypes"
 	"github.com/eclipse-che/che-operator/pkg/common/constants"
 	defaults "github.com/eclipse-che/che-operator/pkg/common/operator-defaults"
-	"github.com/eclipse-che/che-operator/pkg/common/test"
+	oauth "github.com/openshift/api/oauth/v1"
 	"github.com/stretchr/testify/assert"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -49,7 +52,9 @@ var (
 )
 
 func TestSyncAllToCluster(t *testing.T) {
-	cheCtx := test.NewCtxBuilder().Build()
+	test.StartOn(infrastructure.OpenShiftV4)
+
+	cheCtx := test.NewCheContextBuilder().WithObjects(newTestOAuthClient()).Build()
 
 	done, err := SyncGatewayToCluster(cheCtx, readFile)
 	assert.True(t, done)
@@ -75,7 +80,9 @@ func TestSyncAllToCluster(t *testing.T) {
 }
 
 func TestNativeUserGateway(t *testing.T) {
-	cheCtx := test.NewCtxBuilder().Build()
+	test.StartOn(infrastructure.OpenShiftV4)
+
+	cheCtx := test.NewCheContextBuilder().WithObjects(newTestOAuthClient()).Build()
 
 	done, err := SyncGatewayToCluster(cheCtx, readFile)
 	assert.True(t, done)
@@ -121,24 +128,32 @@ func TestRandomCookieSecret(t *testing.T) {
 
 func TestOauthProxyConfigUnauthorizedPaths(t *testing.T) {
 	t.Run("no skip auth", func(t *testing.T) {
-		cheCtx := test.NewCtxBuilder().WithCheCluster(&chev2.CheCluster{
+		test.StartOn(infrastructure.OpenShiftV4)
+
+		cheCtx := test.NewCheContextBuilder().WithCheCluster(&chev2.CheCluster{
+			ObjectMeta: metav1.ObjectMeta{Name: "eclipse-che", Namespace: "eclipse-che"},
 			Spec: chev2.CheClusterSpec{
 				Components: chev2.CheClusterComponents{
 					PluginRegistry: chev2.PluginRegistry{
 						DisableInternalRegistry: true,
 					},
 				}},
-		}).Build()
+		}).WithObjects(newTestOAuthClient()).Build()
 
-		configmap := getGatewayOauthProxyConfigSpec(cheCtx, "blabol")
+		configmap, err := getGatewayOauthProxyConfigSpec(cheCtx, "blabol")
+		assert.NoError(t, err)
+
 		config := configmap.Data["oauth-proxy.cfg"]
-		if !strings.Contains(config, "skip_auth_regex = \"^/$|/healthz$|^/dashboard/static/preload|^/dashboard/assets/branding/loader.svg$\"") {
+		if !strings.Contains(config, "skip_auth_regex = \"^/$|^/f$|/healthz$|^/dashboard/static/preload|^/dashboard/assets/branding/loader.svg$\"") {
 			t.Errorf("oauth config shold not contain any skip auth when both registries are external")
 		}
 	})
 
 	t.Run("skip plugin registry", func(t *testing.T) {
-		cheCtx := test.NewCtxBuilder().WithCheCluster(&chev2.CheCluster{
+		test.StartOn(infrastructure.OpenShiftV4)
+
+		cheCtx := test.NewCheContextBuilder().WithCheCluster(&chev2.CheCluster{
+			ObjectMeta: metav1.ObjectMeta{Name: "eclipse-che", Namespace: "eclipse-che"},
 			Spec: chev2.CheClusterSpec{
 				Components: chev2.CheClusterComponents{
 					PluginRegistry: chev2.PluginRegistry{
@@ -146,36 +161,71 @@ func TestOauthProxyConfigUnauthorizedPaths(t *testing.T) {
 						OpenVSXURL:              ptr.To(""),
 					},
 				}},
-		}).Build()
+		}).WithObjects(newTestOAuthClient()).Build()
 
-		configmap := getGatewayOauthProxyConfigSpec(cheCtx, "blabol")
+		configmap, err := getGatewayOauthProxyConfigSpec(cheCtx, "blabol")
+		assert.NoError(t, err)
+
 		config := configmap.Data["oauth-proxy.cfg"]
-		if !strings.Contains(config, "skip_auth_regex = \"^/plugin-registry|^/$|/healthz$|^/dashboard/static/preload|^/dashboard/assets/branding/loader.svg$\"") {
+		if !strings.Contains(config, "skip_auth_regex = \"^/plugin-registry|^/$|^/f$|/healthz$|^/dashboard/static/preload|^/dashboard/assets/branding/loader.svg$\"") {
 			t.Error("oauth config should skip auth for plugin and devfile registry.", config)
 		}
 	})
 
 	t.Run("skip '/healthz' path", func(t *testing.T) {
-		cheCtx := test.NewCtxBuilder().Build()
-		configmap := getGatewayOauthProxyConfigSpec(cheCtx, "blabol")
+		test.StartOn(infrastructure.OpenShiftV4)
+
+		cheCtx := test.NewCheContextBuilder().WithObjects(newTestOAuthClient()).Build()
+		configmap, err := getGatewayOauthProxyConfigSpec(cheCtx, "blabol")
+		assert.NoError(t, err)
+
 		config := configmap.Data["oauth-proxy.cfg"]
 		assert.Contains(t, config, "/healthz$")
 	})
 
+	t.Run("skip '/f' factory path", func(t *testing.T) {
+		test.StartOn(infrastructure.OpenShiftV4)
+
+		cheCtx := test.NewCheContextBuilder().WithObjects(newTestOAuthClient()).Build()
+		configmap, err := getGatewayOauthProxyConfigSpec(cheCtx, "blabol")
+		assert.NoError(t, err)
+
+		config := configmap.Data["oauth-proxy.cfg"]
+		// anchored, so the exemption cannot widen to e.g. "/factory"
+		assert.Contains(t, config, "|^/f$|")
+	})
+
+	t.Run("'/f' is exempt on Kubernetes too", func(t *testing.T) {
+		test.StartOn(infrastructure.Kubernetes)
+
+		cheCtx := test.NewCheContextBuilder().Build()
+		configmap, err := getGatewayOauthProxyConfigSpec(cheCtx, "blabol")
+		assert.NoError(t, err)
+
+		config := configmap.Data["oauth-proxy.cfg"]
+		assert.Contains(t, config, "skip_auth_routes")
+		assert.Contains(t, config, "|^/f$|")
+	})
+
 	t.Run("skip openvsx", func(t *testing.T) {
-		cheCtx := test.NewCtxBuilder().WithCheCluster(&chev2.CheCluster{
+		test.StartOn(infrastructure.OpenShiftV4)
+
+		cheCtx := test.NewCheContextBuilder().WithCheCluster(&chev2.CheCluster{
+			ObjectMeta: metav1.ObjectMeta{Name: "eclipse-che", Namespace: "eclipse-che"},
 			Spec: chev2.CheClusterSpec{
 				Components: chev2.CheClusterComponents{
 					PluginRegistry: chev2.PluginRegistry{
 						DisableInternalRegistry: true,
 					},
 					OpenVSXRegistry: chev2.OpenVSXRegistry{
-						Enable: true,
+						Enable: ptr.To(true),
 					},
 				}},
-		}).Build()
+		}).WithObjects(newTestOAuthClient()).Build()
 
-		configmap := getGatewayOauthProxyConfigSpec(cheCtx, "blabol")
+		configmap, err := getGatewayOauthProxyConfigSpec(cheCtx, "blabol")
+		assert.NoError(t, err)
+
 		config := configmap.Data["oauth-proxy.cfg"]
 		assert.Contains(t, config, "^/openvsx")
 	})
@@ -185,12 +235,7 @@ func TestTokenValidityCheckOnOpenShiftNativeUser(t *testing.T) {
 	_ = chev2.SchemeBuilder.AddToScheme(scheme.Scheme)
 	_ = corev1.SchemeBuilder.AddToScheme(scheme.Scheme)
 
-	cm, err := getGatewayServerConfigSpec(&chetypes.CheContext{
-		CheCluster: &chev2.CheCluster{},
-		ClusterAPI: chetypes.ClusterAPI{
-			Scheme: scheme.Scheme,
-		},
-	})
+	cm, err := getGatewayServerConfigSpec(&chetypes.CheContext{CheCluster: &chev2.CheCluster{}, ClusterAPI: clusterapi.Get()})
 	assert.NoError(t, err)
 
 	cfg := &TraefikConfig{}
@@ -206,6 +251,8 @@ func TestTokenValidityCheckOnOpenShiftNativeUser(t *testing.T) {
 }
 
 func TestCustomizeGatewayDeploymentAllImages(t *testing.T) {
+	test.StartOn(infrastructure.OpenShiftV4)
+
 	checluster := &chev2.CheCluster{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      "eclipse-che",
@@ -240,7 +287,7 @@ func TestCustomizeGatewayDeploymentAllImages(t *testing.T) {
 			},
 		},
 	}
-	cheCtx := test.NewCtxBuilder().WithCheCluster(checluster).Build()
+	cheCtx := test.NewCheContextBuilder().WithCheCluster(checluster).Build()
 
 	deployment, err := getGatewayDeploymentSpec(cheCtx)
 	assert.NoError(t, err)
@@ -259,6 +306,8 @@ func TestCustomizeGatewayDeploymentAllImages(t *testing.T) {
 }
 
 func TestCustomizeGatewayDeploymentSingleImage(t *testing.T) {
+	test.StartOn(infrastructure.OpenShiftV4)
+
 	checluster := &chev2.CheCluster{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      "eclipse-che",
@@ -281,7 +330,7 @@ func TestCustomizeGatewayDeploymentSingleImage(t *testing.T) {
 			},
 		},
 	}
-	cheCtx := test.NewCtxBuilder().WithCheCluster(checluster).Build()
+	cheCtx := test.NewCheContextBuilder().WithCheCluster(checluster).Build()
 
 	deployment, err := getGatewayDeploymentSpec(cheCtx)
 	assert.NoError(t, err)
@@ -332,6 +381,8 @@ func TestTraefikLogLevelDefault(t *testing.T) {
 }
 
 func TestKubeRbacProxyLogLevel(t *testing.T) {
+	test.StartOn(infrastructure.OpenShiftV4)
+
 	logLevel := int32(10)
 	checluster := &chev2.CheCluster{
 		ObjectMeta: metav1.ObjectMeta{
@@ -350,7 +401,7 @@ func TestKubeRbacProxyLogLevel(t *testing.T) {
 			},
 		},
 	}
-	cheCtx := test.NewCtxBuilder().WithCheCluster(checluster).Build()
+	cheCtx := test.NewCheContextBuilder().WithCheCluster(checluster).Build()
 
 	deployment, err := getGatewayDeploymentSpec(cheCtx)
 	assert.NoError(t, err)
@@ -361,7 +412,9 @@ func TestKubeRbacProxyLogLevel(t *testing.T) {
 }
 
 func TestKubeRbacProxyLogLevelDefault(t *testing.T) {
-	cheCtx := test.NewCtxBuilder().Build()
+	test.StartOn(infrastructure.OpenShiftV4)
+
+	cheCtx := test.NewCheContextBuilder().Build()
 
 	deployment, err := getGatewayDeploymentSpec(cheCtx)
 	assert.NoError(t, err)
@@ -369,4 +422,11 @@ func TestKubeRbacProxyLogLevelDefault(t *testing.T) {
 	containers := deployment.Spec.Template.Spec.Containers
 	assert.Equal(t, constants.GatewayAuthorizationContainerName, containers[3].Name)
 	assert.Equal(t, "--v=0", containers[3].Args[3])
+}
+
+func newTestOAuthClient() *oauth.OAuthClient {
+	return &oauth.OAuthClient{
+		ObjectMeta: metav1.ObjectMeta{Name: "eclipse-che-client"},
+		Secret:     "secret",
+	}
 }

@@ -64,7 +64,7 @@ spec:
         - name: RELATED_IMAGE_che_tls_secrets_creation_job
           value: quay.io/eclipse/che-tls-secret-creator:9f9d4a6
         - name: RELATED_IMAGE_single_host_gateway
-          value: quay.io/eclipse/che--traefik:v3.7.13-24841fe2de7304c149343d877d2923b4c8800a38ba015dea9174c23b20e344a0
+          value: quay.io/eclipse/che--traefik:v3.7.18-9c437ac4f09ce6f4980a8544902d3475fdf70a1a7c578729581d2535dfa7d635
         - name: RELATED_IMAGE_single_host_gateway_config_sidecar
           value: quay.io/che-incubator/configbump:next
         - name: RELATED_IMAGE_gateway_authentication_sidecar
@@ -73,10 +73,8 @@ spec:
           value: quay.io/oauth2-proxy/oauth2-proxy:v7.15.5
         - name: RELATED_IMAGE_gateway_authorization_sidecar
           value: quay.io/brancz/kube-rbac-proxy:v0.22.0
-        - name: RELATED_IMAGE_gateway_header_sidecar
-          value: quay.io/che-incubator/header-rewrite-proxy:latest
         - name: RELATED_IMAGE_openvsx
-          value: quay.io/che-incubator/che-openvsx:v1.2.0
+          value: quay.io/che-incubator/che-openvsx:v1.4.0
         - name: RELATED_IMAGE_openvsx_postgres
           value: quay.io/sclorg/postgresql-16-c9s:20260319
         - name: CHE_FLAVOR
@@ -97,10 +95,10 @@ spec:
           value: che-incubator/che-code/latest
         - name: CHE_DEFAULT_SPEC_DEVENVIRONMENTS_DEFAULTCOMPONENTS
           value: '[{"name": "universal-developer-image", "container": {"image": "quay.io/devfile/universal-developer-image:ubi9-latest"}}]'
+        - name: CHE_DEFAULT_SPEC_COMPONENTS_OPENVSX_REGISTRY_ENABLED
+          value: "false"
         - name: CHE_DEFAULT_SPEC_COMPONENTS_PLUGINREGISTRY_OPENVSXURL
           value: https://open-vsx.org
-        - name: CHE_DEFAULT_SPEC_COMPONENTS_DEVFILEREGISTRY_EXTERNAL_DEVFILE_REGISTRIES
-          value: '[{"url": "https://registry.devfile.io"}]'
         - name: CHE_DEFAULT_SPEC_DEVENVIRONMENTS_DISABLECONTAINERBUILDCAPABILITIES
           value: "false"
         - name: CHE_DEFAULT_SPEC_DEVENVIRONMENTS_CONTAINERSECURITYCONTEXT
@@ -110,6 +108,8 @@ spec:
           value: argocd[.]argoproj[.]io/.+
         - name: CHE_OPERATOR_WORKSPACES_CONFIG_CONTROLLER_ANNOTATIONS_TO_REMOVE_BEFORE_SYNC_REGEXP
           value: ""
+        - name: CHE_OPERATOR_DISABLE_SECURE_ENDPOINTS
+          value: "false"
         image: quay.io/eclipse/che-operator:next
         imagePullPolicy: Always
         livenessProbe:

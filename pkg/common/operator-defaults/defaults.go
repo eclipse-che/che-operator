@@ -1,5 +1,5 @@
 //
-// Copyright (c) 2019-2023 Red Hat, Inc.
+// Copyright (c) 2019-2026 Red Hat, Inc.
 // This program and the accompanying materials are made
 // available under the terms of the Eclipse Public License 2.0
 // which is available at https://www.eclipse.org/legal/epl-2.0/
@@ -15,12 +15,10 @@ package defaults
 import (
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/eclipse-che/che-operator/pkg/common/infrastructure"
 	"github.com/eclipse-che/che-operator/pkg/common/utils"
-	appsv1 "k8s.io/api/apps/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -43,46 +41,19 @@ var (
 	defaultConsoleLinkSection                               string
 	defaultsConsoleLinkImage                                string
 	defaultDevEnvironmentsDefaultEditor                     string
-	defaultDevEnvironmentsDefaultComponents                 string
 	defaultDevEnvironmentsDisableContainerBuildCapabilities string
 	defaultDevEnvironmentsContainerSecurityContext          string
 	defaultPluginRegistryOpenVSXURL                         string
 	defaultOpenVSXImage                                     string
 	defaultOpenVSXDatabaseImage                             string
+	defaultOpenVSXRegistryEnabled                           string
 	defaultDashboardHeaderMessageText                       string
-	defaultDevfileRegistryExternalDevfileRegistries         string
+	defaultDisableSecureEndpoints                           string
 
 	initialized = false
 
 	log = ctrl.Log.WithName("defaults")
 )
-
-func InitializeForTesting() {
-	projectRoot, err := utils.FindProjectRoot()
-	if err != nil {
-		log.Error(err, "Failed to find project root")
-		os.Exit(1)
-	}
-
-	operatorDeploymentFilePath := filepath.Join(projectRoot, "config", "manager", "manager.yaml")
-
-	operatorDeployment := &appsv1.Deployment{}
-	if err := utils.ReadObjectInto(operatorDeploymentFilePath, operatorDeployment); err != nil {
-		log.Error(err, "Error reading operator deployment")
-		os.Exit(1)
-	}
-
-	for _, container := range operatorDeployment.Spec.Template.Spec.Containers {
-		for _, env := range container.Env {
-			err := os.Setenv(env.Name, env.Value)
-			if err != nil {
-				panic(fmt.Sprintf("Error setting env var %s=%s", env.Name, env.Value))
-			}
-		}
-	}
-
-	Initialize()
-}
 
 func Initialize() {
 	defaultCheVersion = ensureEnv("CHE_VERSION")
@@ -94,13 +65,12 @@ func Initialize() {
 
 	defaultDevEnvironmentsDisableContainerBuildCapabilities = ensureEnv("CHE_DEFAULT_SPEC_DEVENVIRONMENTS_DISABLECONTAINERBUILDCAPABILITIES")
 	defaultDevEnvironmentsContainerSecurityContext = ensureEnv(("CHE_DEFAULT_SPEC_DEVENVIRONMENTS_CONTAINERSECURITYCONTEXT"))
-	defaultDevEnvironmentsDefaultComponents = ensureEnv("CHE_DEFAULT_SPEC_DEVENVIRONMENTS_DEFAULTCOMPONENTS")
 
 	// can be empty
 	defaultDevEnvironmentsDefaultEditor = os.Getenv("CHE_DEFAULT_SPEC_DEVENVIRONMENTS_DEFAULTEDITOR")
 	defaultPluginRegistryOpenVSXURL = os.Getenv("CHE_DEFAULT_SPEC_COMPONENTS_PLUGINREGISTRY_OPENVSXURL")
 	defaultDashboardHeaderMessageText = os.Getenv("CHE_DEFAULT_SPEC_COMPONENTS_DASHBOARD_HEADERMESSAGE_TEXT")
-	defaultDevfileRegistryExternalDevfileRegistries = os.Getenv("CHE_DEFAULT_SPEC_COMPONENTS_DEVFILEREGISTRY_EXTERNAL_DEVFILE_REGISTRIES")
+	defaultDisableSecureEndpoints = os.Getenv("CHE_OPERATOR_DISABLE_SECURE_ENDPOINTS")
 
 	defaultCheServerImage = ensureEnv(utils.GetArchitectureDependentEnvName("RELATED_IMAGE_che_server"))
 	defaultDashboardImage = ensureEnv(utils.GetArchitectureDependentEnvName("RELATED_IMAGE_dashboard"))
@@ -114,6 +84,7 @@ func Initialize() {
 
 	defaultOpenVSXImage = os.Getenv(utils.GetArchitectureDependentEnvName("RELATED_IMAGE_openvsx"))
 	defaultOpenVSXDatabaseImage = os.Getenv(utils.GetArchitectureDependentEnvName("RELATED_IMAGE_openvsx_postgres"))
+	defaultOpenVSXRegistryEnabled = os.Getenv("CHE_DEFAULT_SPEC_COMPONENTS_OPENVSX_REGISTRY_ENABLED")
 
 	// Don't get some k8s specific env
 	if !infrastructure.IsOpenShift() {
@@ -121,6 +92,12 @@ func Initialize() {
 	}
 
 	initialized = true
+}
+
+func checkInitialized() {
+	if !initialized {
+		panic("Defaults are not initialized")
+	}
 }
 
 func ensureEnv(name string) string {
@@ -134,195 +111,127 @@ func ensureEnv(name string) string {
 }
 
 func GetCheServerImage(checluster interface{}) string {
-	if !initialized {
-		Initialize()
-	}
-
+	checkInitialized()
 	return PatchDefaultImageName(checluster, defaultCheServerImage)
 }
 
 func GetCheTLSSecretsCreationJobImage() string {
-	if !initialized {
-		Initialize()
-	}
-
+	checkInitialized()
 	return defaultCheTLSSecretsCreationJobImage
 }
 
 func GetCheVersion() string {
-	if !initialized {
-		Initialize()
-	}
-
+	checkInitialized()
 	return defaultCheVersion
 }
 
 func GetDashboardImage(checluster interface{}) string {
-	if !initialized {
-		Initialize()
-	}
-
+	checkInitialized()
 	return PatchDefaultImageName(checluster, defaultDashboardImage)
 }
 
 func GetPluginRegistryImage(checluster interface{}) string {
-	if !initialized {
-		Initialize()
-	}
-
+	checkInitialized()
 	return PatchDefaultImageName(checluster, defaultPluginRegistryImage)
 }
 
 func GetOpenVSXImage(checluster interface{}) string {
-	if !initialized {
-		Initialize()
-	}
-
+	checkInitialized()
 	return PatchDefaultImageName(checluster, defaultOpenVSXImage)
 }
 
 func GetOpenVSXDatabaseImage(checluster interface{}) string {
-	if !initialized {
-		Initialize()
-	}
-
+	checkInitialized()
 	return PatchDefaultImageName(checluster, defaultOpenVSXDatabaseImage)
 }
 
-func GetGatewayImage(checluster interface{}) string {
-	if !initialized {
-		Initialize()
-	}
+func GetOpenVSXRegistryEnabled() string {
+	checkInitialized()
+	return defaultOpenVSXRegistryEnabled
+}
 
+func GetGatewayImage(checluster interface{}) string {
+	checkInitialized()
 	return PatchDefaultImageName(checluster, defaultSingleHostGatewayImage)
 }
 
 func GetGatewayConfigSidecarImage(checluster interface{}) string {
-	if !initialized {
-		Initialize()
-	}
-
+	checkInitialized()
 	return PatchDefaultImageName(checluster, defaultSingleHostGatewayConfigSidecarImage)
 }
 
 func GetGatewayKubernetesAuthenticationSidecarImage(checluster interface{}) string {
-	if !initialized {
-		Initialize()
-	}
-
+	checkInitialized()
 	return PatchDefaultImageName(checluster, defaultGatewayKubernetesAuthenticationSidecarImage)
 }
 
 func GetGatewayOpenShiftAuthenticationSidecarImage(checluster interface{}) string {
-	if !initialized {
-		Initialize()
-	}
-
+	checkInitialized()
 	return PatchDefaultImageName(checluster, defaultGatewayOpenShiftAuthenticationSidecarImage)
 }
 
 func GetGatewayAuthorizationSidecarImage(checluster interface{}) string {
-	if !initialized {
-		Initialize()
-	}
-
+	checkInitialized()
 	return PatchDefaultImageName(checluster, defaultGatewayAuthorizationSidecarImage)
 }
 
 func GetCheFlavor() string {
-	if !initialized {
-		Initialize()
-	}
-
+	checkInitialized()
 	return defaultCheFlavor
 }
 
-func GetConsoleLinkName() string {
-	if !initialized {
-		Initialize()
-	}
+func GetOperatorName() string {
+	return GetCheFlavor() + "-operator"
+}
 
+func GetConsoleLinkName() string {
+	checkInitialized()
 	return defaultConsoleLinkName
 }
 
 func GetConsoleLinkDisplayName() string {
-	if !initialized {
-		Initialize()
-	}
-
+	checkInitialized()
 	return defaultConsoleLinkDisplayName
 }
 
 func GetConsoleLinkSection() string {
-	if !initialized {
-		Initialize()
-	}
-
+	checkInitialized()
 	return defaultConsoleLinkSection
 }
 
 func GetConsoleLinkImage() string {
-	if !initialized {
-		Initialize()
-	}
-
+	checkInitialized()
 	return defaultsConsoleLinkImage
 }
 
-func GetDevfileRegistryExternalDevfileRegistries() string {
-	if !initialized {
-		Initialize()
-	}
-
-	return defaultDevfileRegistryExternalDevfileRegistries
-}
-
 func GetPluginRegistryOpenVSXURL() string {
-	if !initialized {
-		Initialize()
-	}
-
+	checkInitialized()
 	return defaultPluginRegistryOpenVSXURL
 }
 
 func GetDashboardHeaderMessageText() string {
-	if !initialized {
-		Initialize()
-	}
-
+	checkInitialized()
 	return defaultDashboardHeaderMessageText
 }
 
 func GetDevEnvironmentsDefaultEditor() string {
-	if !initialized {
-		Initialize()
-	}
-
+	checkInitialized()
 	return defaultDevEnvironmentsDefaultEditor
 }
 
-func GetDevEnvironmentsDefaultComponents() string {
-	if !initialized {
-		Initialize()
-	}
-
-	return defaultDevEnvironmentsDefaultComponents
-}
-
 func GetDevEnvironmentsContainerSecurityContext() string {
-	if !initialized {
-		Initialize()
-	}
-
+	checkInitialized()
 	return defaultDevEnvironmentsContainerSecurityContext
 }
 
 func GetDevEnvironmentsDisableContainerBuildCapabilities() string {
-	if !initialized {
-		Initialize()
-	}
-
+	checkInitialized()
 	return defaultDevEnvironmentsDisableContainerBuildCapabilities
+}
+
+func IsSecureEndpointsDisabled() bool {
+	checkInitialized()
+	return defaultDisableSecureEndpoints == "true"
 }
 
 func PatchDefaultImageName(checluster interface{}, imageName string) string {

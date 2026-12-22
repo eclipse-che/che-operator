@@ -15,9 +15,12 @@ package server
 import (
 	"testing"
 
+	"github.com/eclipse-che/che-operator/pkg/common/infrastructure"
 	defaults "github.com/eclipse-che/che-operator/pkg/common/operator-defaults"
+	"github.com/eclipse-che/che-operator/pkg/common/utils"
 	"github.com/eclipse-che/che-operator/pkg/deploy"
 	"k8s.io/apimachinery/pkg/labels"
+	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/eclipse-che/che-operator/pkg/common/test"
@@ -85,13 +88,17 @@ func TestGetConfigMapData(t *testing.T) {
 				"CHE_OIDC_AUTH__SERVER__URL":                          "http://identity-provider",
 				"CHE_INFRA_OPENSHIFT_OAUTH__ENABLED":                  "true",
 				"CHE_INFRA_OPENSHIFT__KUBERNETES_NAMESPACES_CREATION": "false",
+				"CHE_OAUTH_TOKEN__REFRESH_ENABLED":                    "false",
+				"CHE_OAUTH_TOKEN__REFRESH_PERIOD__SEC":                "600",
 			},
 		},
 	}
 
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {
-			cheCtx := test.NewCtxBuilder().WithCheCluster(testCase.cheCluster).Build()
+			test.StartOn(infrastructure.OpenShiftV4)
+
+			cheCtx := test.NewCheContextBuilder().WithCheCluster(testCase.cheCluster).Build()
 			cheCtx.Proxy.HttpProxy = "http://127.0.0.1:8080"
 			cheCtx.Proxy.HttpHost = "127.0.0.1"
 			cheCtx.Proxy.HttpPort = "8080"
@@ -174,6 +181,7 @@ func TestGetConfigMapDataWithServerEndpoints(t *testing.T) {
 			cheCluster: &chev2.CheCluster{
 				ObjectMeta: metav1.ObjectMeta{
 					Namespace: "eclipse-che",
+					Name:      "eclipse-che",
 				},
 				Spec: chev2.CheClusterSpec{
 					Components: chev2.CheClusterComponents{
@@ -317,13 +325,15 @@ func TestGetConfigMapDataWithServerEndpoints(t *testing.T) {
 
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {
-			cheCtx := test.NewCtxBuilder().WithCheCluster(testCase.cheCluster).WithObjects(testCase.initObjects...).Build()
+			test.StartOn(infrastructure.OpenShiftV4)
+
+			cheCtx := test.NewCheContextBuilder().WithCheCluster(testCase.cheCluster).WithObjects(testCase.initObjects...).Build()
 			serverReconciler := NewCheServerReconciler()
 
 			actualData, err := serverReconciler.getConfigMapData(cheCtx)
 
 			assert.Nil(t, err)
-			test.ValidateContainData(actualData, testCase.expectedData, t)
+			assert.True(t, utils.ContainsEntries(actualData, testCase.expectedData))
 		})
 	}
 }
@@ -395,7 +405,9 @@ func TestGetConfigMapDataWithUserClusterRoles(t *testing.T) {
 
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {
-			cheCtx := test.NewCtxBuilder().WithCheCluster(testCase.cheCluster).Build()
+			test.StartOn(infrastructure.OpenShiftV4)
+
+			cheCtx := test.NewCheContextBuilder().WithCheCluster(testCase.cheCluster).Build()
 			serverReconciler := NewCheServerReconciler()
 
 			cheEnv, err := serverReconciler.getConfigMapData(cheCtx)
@@ -533,7 +545,9 @@ func TestUpdateAdvancedAuthorizationEnv(t *testing.T) {
 
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {
-			cheCtx := test.NewCtxBuilder().WithCheCluster(testCase.cheCluster).Build()
+			test.StartOn(infrastructure.OpenShiftV4)
+
+			cheCtx := test.NewCheContextBuilder().WithCheCluster(testCase.cheCluster).Build()
 
 			serverReconciler := NewCheServerReconciler()
 			cheEnv, err := serverReconciler.getConfigMapData(cheCtx)
@@ -545,6 +559,182 @@ func TestUpdateAdvancedAuthorizationEnv(t *testing.T) {
 				for k, v := range testCase.expectedData {
 					assert.Equal(t, v, cheEnv[k], "key: %s", k)
 				}
+			}
+		})
+	}
+}
+
+func TestUpdateOauthTokenRefreshEnv(t *testing.T) {
+	type testCase struct {
+		name         string
+		cheCluster   *chev2.CheCluster
+		expectedData map[string]string
+	}
+
+	testCases := []testCase{
+		{
+			name: "Test OAuth token refresh is fully configured",
+			cheCluster: &chev2.CheCluster{
+				ObjectMeta: metav1.ObjectMeta{
+					Namespace: "eclipse-che",
+					Name:      "eclipse-che",
+				},
+				Spec: chev2.CheClusterSpec{
+					GitServices: chev2.CheClusterGitServices{
+						OauthTokenRefresh: &chev2.OauthTokenRefresh{
+							Enabled:   ptr.To(true),
+							PeriodSec: ptr.To(int32(300)),
+						},
+					},
+				},
+			},
+			expectedData: map[string]string{
+				"CHE_OAUTH_TOKEN__REFRESH_ENABLED":     "true",
+				"CHE_OAUTH_TOKEN__REFRESH_PERIOD__SEC": "300",
+			},
+		},
+		{
+			name: "Test OAuth token refresh period defaults when not set",
+			cheCluster: &chev2.CheCluster{
+				ObjectMeta: metav1.ObjectMeta{
+					Namespace: "eclipse-che",
+					Name:      "eclipse-che",
+				},
+				Spec: chev2.CheClusterSpec{
+					GitServices: chev2.CheClusterGitServices{
+						OauthTokenRefresh: &chev2.OauthTokenRefresh{
+							Enabled: ptr.To(true),
+						},
+					},
+				},
+			},
+			expectedData: map[string]string{
+				"CHE_OAUTH_TOKEN__REFRESH_ENABLED":     "true",
+				"CHE_OAUTH_TOKEN__REFRESH_PERIOD__SEC": "600",
+			},
+		},
+		{
+			name: "Test OAuth token refresh is disabled",
+			cheCluster: &chev2.CheCluster{
+				ObjectMeta: metav1.ObjectMeta{
+					Namespace: "eclipse-che",
+					Name:      "eclipse-che",
+				},
+				Spec: chev2.CheClusterSpec{
+					GitServices: chev2.CheClusterGitServices{
+						OauthTokenRefresh: &chev2.OauthTokenRefresh{
+							Enabled: ptr.To(false),
+						},
+					},
+				},
+			},
+			expectedData: map[string]string{
+				"CHE_OAUTH_TOKEN__REFRESH_ENABLED":     "false",
+				"CHE_OAUTH_TOKEN__REFRESH_PERIOD__SEC": "600",
+			},
+		},
+		{
+			name: "Test OAuth token refresh defaults when not configured",
+			cheCluster: &chev2.CheCluster{
+				ObjectMeta: metav1.ObjectMeta{
+					Namespace: "eclipse-che",
+					Name:      "eclipse-che",
+				},
+			},
+			expectedData: map[string]string{
+				"CHE_OAUTH_TOKEN__REFRESH_ENABLED":     "false",
+				"CHE_OAUTH_TOKEN__REFRESH_PERIOD__SEC": "600",
+			},
+		},
+	}
+
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			test.StartOn(infrastructure.OpenShiftV4)
+
+			cheCtx := test.NewCheContextBuilder().WithCheCluster(testCase.cheCluster).Build()
+
+			serverReconciler := NewCheServerReconciler()
+			cheEnv, err := serverReconciler.getConfigMapData(cheCtx)
+
+			assert.NoError(t, err)
+
+			for k, v := range testCase.expectedData {
+				assert.Equal(t, v, cheEnv[k], "key: %s", k)
+			}
+		})
+	}
+}
+
+func TestUpdateAllowedSourcesEnv(t *testing.T) {
+	type testCase struct {
+		name            string
+		cheCluster      *chev2.CheCluster
+		expectedPresent bool
+		expectedUrls    string
+	}
+
+	testCases := []testCase{
+		{
+			name: "Test allowed sources URLs are propagated",
+			cheCluster: &chev2.CheCluster{
+				ObjectMeta: metav1.ObjectMeta{
+					Namespace: "eclipse-che",
+					Name:      "eclipse-che",
+				},
+				Spec: chev2.CheClusterSpec{
+					DevEnvironments: chev2.CheClusterDevEnvironments{
+						AllowedSources: &chev2.AllowedSources{
+							Urls: []string{"https://example.com/*", "https://github.com/eclipse-che"},
+						},
+					},
+				},
+			},
+			expectedPresent: true,
+			expectedUrls:    "https://example.com/*,https://github.com/eclipse-che",
+		},
+		{
+			name: "Test allowed sources env is not set when URLs are empty",
+			cheCluster: &chev2.CheCluster{
+				ObjectMeta: metav1.ObjectMeta{
+					Namespace: "eclipse-che",
+					Name:      "eclipse-che",
+				},
+				Spec: chev2.CheClusterSpec{
+					DevEnvironments: chev2.CheClusterDevEnvironments{
+						AllowedSources: &chev2.AllowedSources{},
+					},
+				},
+			},
+			expectedPresent: false,
+		},
+		{
+			name: "Test allowed sources env is not set when not configured",
+			cheCluster: &chev2.CheCluster{
+				ObjectMeta: metav1.ObjectMeta{
+					Namespace: "eclipse-che",
+					Name:      "eclipse-che",
+				},
+			},
+			expectedPresent: false,
+		},
+	}
+
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			test.StartOn(infrastructure.OpenShiftV4)
+
+			cheCtx := test.NewCheContextBuilder().WithCheCluster(testCase.cheCluster).Build()
+
+			serverReconciler := NewCheServerReconciler()
+			cheEnv, err := serverReconciler.getConfigMapData(cheCtx)
+
+			assert.NoError(t, err)
+
+			if testCase.expectedPresent {
+				assert.Equal(t, testCase.expectedUrls, cheEnv["CHE_ALLOWED__SOURCES__URLS"])
+			} else {
+				assert.NotContains(t, cheEnv, "CHE_ALLOWED__SOURCES__URLS")
 			}
 		})
 	}

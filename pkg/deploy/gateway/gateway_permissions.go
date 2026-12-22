@@ -1,0 +1,95 @@
+//
+// Copyright (c) 2019-2026 Red Hat, Inc.
+// This program and the accompanying materials are made
+// available under the terms of the Eclipse Public License 2.0
+// which is available at https://www.eclipse.org/legal/epl-2.0/
+//
+// SPDX-License-Identifier: EPL-2.0
+//
+// Contributors:
+//   Red Hat, Inc. - initial API and implementation
+//
+
+package gateway
+
+import (
+	"fmt"
+	"time"
+
+	chev2 "github.com/eclipse-che/che-operator/api/v2"
+	"github.com/eclipse-che/che-operator/pkg/common/chetypes"
+	"github.com/eclipse-che/che-operator/pkg/deploy"
+	"github.com/eclipse-che/che-operator/pkg/reconciler"
+	rbacv1 "k8s.io/api/rbac/v1"
+	"k8s.io/apimachinery/pkg/types"
+	"sigs.k8s.io/controller-runtime/pkg/reconcile"
+)
+
+type GatewayPermissionsReconciler struct {
+	reconciler.Reconcilable
+}
+
+func NewGatewayPermissionsReconciler() *GatewayPermissionsReconciler {
+	return &GatewayPermissionsReconciler{}
+}
+
+func (gp *GatewayPermissionsReconciler) Reconcile(cheCtx *chetypes.CheContext) (reconcile.Result, bool, error) {
+	name := gp.gatewayPermissionsName(cheCtx.CheCluster)
+	if err := deploy.SyncClusterRoleToCluster(cheCtx, name, gp.getGatewayClusterRoleRules()); err != nil {
+		return reconcile.Result{RequeueAfter: time.Second}, false, err
+	}
+
+	if err := deploy.SyncClusterRoleBindingToCluster(cheCtx, name, GatewayServiceName, name); err != nil {
+		return reconcile.Result{RequeueAfter: time.Second}, false, err
+	}
+
+	return reconcile.Result{}, true, nil
+}
+
+func (gp *GatewayPermissionsReconciler) Finalize(cheCtx *chetypes.CheContext) error {
+	if _, err := gp.deleteGatewayPermissions(cheCtx); err != nil {
+		return fmt.Errorf("failed to delete gateway permissions: %w", err)
+	}
+
+	return nil
+}
+
+func (gp *GatewayPermissionsReconciler) deleteGatewayPermissions(cheCtx *chetypes.CheContext) (bool, error) {
+	name := gp.gatewayPermissionsName(cheCtx.CheCluster)
+	if err := cheCtx.ClusterAPI.ClientWrapper.DeleteByKeyIgnoreNotFound(
+		cheCtx.Context,
+		types.NamespacedName{Name: name},
+		&rbacv1.ClusterRoleBinding{},
+	); err != nil {
+		return false, fmt.Errorf("failed to delete ClusterRoleBinding %s: %w", name, err)
+	}
+
+	if err := cheCtx.ClusterAPI.ClientWrapper.DeleteByKeyIgnoreNotFound(
+		cheCtx.Context,
+		types.NamespacedName{Name: name},
+		&rbacv1.ClusterRole{},
+	); err != nil {
+		return false, fmt.Errorf("failed to delete ClusterRole %s: %w", name, err)
+	}
+
+	return true, nil
+}
+
+func (gp *GatewayPermissionsReconciler) gatewayPermissionsName(instance *chev2.CheCluster) string {
+	return instance.Namespace + "-" + GatewayServiceName
+}
+
+func (gp *GatewayPermissionsReconciler) getGatewayClusterRoleRules() []rbacv1.PolicyRule {
+	return []rbacv1.PolicyRule{
+		{
+			Verbs:     []string{"create"},
+			APIGroups: []string{"authentication.k8s.io"},
+			Resources: []string{"tokenreviews"},
+		},
+		{
+			Verbs:     []string{"create"},
+			APIGroups: []string{"authorization.k8s.io"},
+			Resources: []string{"subjectaccessreviews"},
+		},
+	}
+}

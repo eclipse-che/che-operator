@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# Copyright (c) 2019-2023 Red Hat, Inc.
+# Copyright (c) 2019-2026 Red Hat, Inc.
 # This program and the accompanying materials are made
 # available under the terms of the Eclipse Public License 2.0
 # which is available at https://www.eclipse.org/legal/epl-2.0/
@@ -21,10 +21,8 @@ endif
 ifeq ($(IMAGE_TOOL),)
 ifneq (,$(shell command -v docker 2>/dev/null))
 IMAGE_TOOL := docker
-else ifneq (,$(shell command -v podman 2>/dev/null))
-IMAGE_TOOL := podman
 else
-$(warning Neither docker nor podman found in PATH; set IMAGE_TOOL=<tool> to run image-related targets)
+IMAGE_TOOL := podman
 endif
 endif
 
@@ -69,8 +67,8 @@ else
 GOBIN=$(shell go env GOBIN)
 endif
 
-# Setting SHELL to bash allows bash commands to be executed by recipes.
-# This is a requirement for 'setup-envtest.sh' in the test target.
+# Run all lines of a recipe in a single shell, so that shell variables, loops and
+# multi-line commands span across lines. Requires GNU make 3.82+.
 .ONESHELL:
 
 all: build
@@ -192,11 +190,6 @@ update-helmcharts: ## Update Helm Charts based on deployment resources
 		# Update Chart.yaml
 		yq -rYi --arg examples "$${CRDS_SAMPLES}" ".annotations.\"artifacthub.io/crdsExamples\" = \$$examples" $${chartYaml}
 
-		# Set CheCluster API version to v2 (TODO: remove in a next release)
-		CRDS=$$(yq -r '.annotations."artifacthub.io/crds"' $${chartYaml} | yq -ry -w 9999 '.[0].version="v2"')
-		yq -rYi --arg crds "$${CRDS}" ".annotations.\"artifacthub.io/crds\" = \$$crds" $${chartYaml}
-		sed -i 's|org_v1_checluster|org_v2_checluster|g' $${HELM_DIR}/README.md
-
 		make license $${chartYaml}
 
 		rm -rf $${HELMCHARTS_TEMPLATES}/org_v2_checluster.yaml
@@ -279,6 +272,7 @@ fmt: download-addlicense ## Run go fmt against code.
 		-not -path "./bin/testbin/*" \
 		-not -path "./bundle/stable/*" \
 		-not -path "./config/manager/controller_manager_config.yaml" \
+		-not -path "./pkg/deploy/openvsx/openvsx-server/application.yml" \
 		-not -path "./header-rewrite-traefik-plugin/*" \
 		\( -name '*.sh' -o -name "*.go" -o -name "*.yaml" -o -name "*.yml" \))
 
@@ -360,20 +354,23 @@ install-che-operands: generate manifests download-kustomize copy-editors-definit
 		echo "[INFO] DevWorkspace operator is already installed"
 	fi
 
+	OPERATOR_NAMESPACE=$$($(MAKE) get_operator_namespace)
+	if [[ -n "$$($(K8S_CLI) get deploy che-operator -n "$${OPERATOR_NAMESPACE}" --ignore-not-found -o name)" ]]; then
+		$(K8S_CLI) scale deploy che-operator -n "$${OPERATOR_NAMESPACE}" --replicas=0
+	fi
+
 	if [[ "$$($(K8S_CLI) get crd | grep "checlusters.org.eclipse.che" | wc -l)" == "0" ]]; then
-		$(KUSTOMIZE) build config/$${PLATFORM} | $(K8S_CLI) apply --server-side -f -
+		# The Deployment is excluded since the operator is meant to run locally
+		$(KUSTOMIZE) build config/$${PLATFORM} | yq -r 'select(.kind != "Deployment")' | $(K8S_CLI) apply --server-side -f -
 	else
 		echo "[INFO] Che operator is already installed"
 	fi
 
-	OPERATOR_NAMESPACE=$$($(MAKE) get_operator_namespace)
-	$(K8S_CLI) scale deploy che-operator -n "$${OPERATOR_NAMESPACE}" --replicas=0
-
 	# Delete Webhooks since che operator pod is scaled down
 	# It allows creating/updating CheCluster custom resource
 	if [[ ! "$(DELETE_WEBHOOKS)" == "false" ]]; then
-		$(K8S_CLI) delete validatingwebhookconfiguration org.eclipse.che
-		$(K8S_CLI) delete mutatingwebhookconfiguration org.eclipse.che
+		$(K8S_CLI) delete validatingwebhookconfiguration org.eclipse.che --ignore-not-found
+		$(K8S_CLI) delete mutatingwebhookconfiguration org.eclipse.che --ignore-not-found
 		$(K8S_CLI) patch crd checlusters.org.eclipse.che --patch '{"spec": {"conversion": null}}' --type=merge
 	fi
 
@@ -396,15 +393,12 @@ store_tls_cert:
 
 get_operator_namespace: SHELL := /bin/bash
 get_operator_namespace:
-	PLATFORM=$$($(MAKE) get_platform)
-	if [[ $$($(K8S_CLI) get deployments.apps -l app.kubernetes.io/component=che-operator -A -o go-template='{{len .items}}') == 0 ]]; then
-		if [[ "$${PLATFORM}" == "kubernetes" ]]; then
-			echo "eclipse-che"
-		else
-			echo "openshift-operators"
-		fi
-	else
+	if [[ $$($(K8S_CLI) get deployments.apps -l app.kubernetes.io/component=che-operator -A -o go-template='{{len .items}}') != 0 ]]; then
 		echo $$($(K8S_CLI) get deployments.apps -l app.kubernetes.io/component=che-operator -A -o "jsonpath={.items[0].metadata.namespace}")
+	elif [[ $$($(K8S_CLI) get service -A --field-selector metadata.name=che-operator-service -o go-template='{{len .items}}') != 0 ]]; then
+		echo $$($(K8S_CLI) get service -A --field-selector metadata.name=che-operator-service -o "jsonpath={.items[0].metadata.namespace}")
+	else
+		echo "eclipse-che"
 	fi
 
 get_che_namespace: SHELL := /bin/bash
@@ -443,6 +437,14 @@ bundle: generate manifests download-kustomize download-operator-sdk ## Generate 
 	# Build default clusterserviceversion file
 	$(OPERATOR_SDK) generate kustomize manifests
 
+	# CheCluster v1 is unserved. operator-sdk lists every CRD version as owned regardless of the served flag,
+	# so drop v1 from the base clusterserviceversion file to keep it out of the bundle.
+	# Remove this filter together with api/v1 once CheCluster v1 is dropped from the CRD.
+	BASE_CSV_PATH=$(PROJECT_DIR)/config/manifests/bases/che-operator.clusterserviceversion.yaml
+	# --indentless keeps the operator-sdk list style, so only the v1 entry is removed and the rest of the file stays as is.
+	yq -Y -i --indentless '.spec.customresourcedefinitions.owned |= map(select((.name == "checlusters.org.eclipse.che" and .version == "v1") | not))' \
+		"$${BASE_CSV_PATH}"
+
 	$(KUSTOMIZE) build config/openshift/olm | \
 	$(OPERATOR_SDK) generate bundle \
 	--quiet \
@@ -471,11 +473,14 @@ bundle: generate manifests download-kustomize download-operator-sdk ## Generate 
 	printf "\n  com.redhat.openshift.versions: \"v4.8\"\n" >> $${BUNDLE_PATH}/metadata/annotations.yaml
 
 	# Base cluster service version file has got correctly sorted CRDs.
-	# They are sorted with help of annotation markers in the api type files ("api/v1" folder).
+	# They are sorted with help of annotation markers in the api type files ("api/v2" folder).
 	# Example such annotation: +operator-sdk:csv:customresourcedefinitions:order=0
 	# Copy this sorted CRDs to the bundle clusterserviceversion file.
-	CRDS_OWNED=$$(yq  '.spec.customresourcedefinitions.owned' "$(PROJECT_DIR)/config/manifests/bases/che-operator.clusterserviceversion.yaml")
+	CRDS_OWNED=$$(yq '.spec.customresourcedefinitions.owned' "$${BASE_CSV_PATH}")
 	yq -riSY ".spec.customresourcedefinitions.owned = $${CRDS_OWNED}" "$${CSV_PATH}"
+	yq -e '[.spec.customresourcedefinitions.owned[] | select(.name == "checlusters.org.eclipse.che" and .version == "v1")] | length == 0' \
+		"$${CSV_PATH}" > /dev/null || \
+		 { echo "[ERROR] CheCluster v1 is still listed in owned CRDs of $${CSV_PATH} (check the filter applied to $${BASE_CSV_PATH})"; exit 1; }
 
 	# Ensure pod security standards
 	yq -riSY  '(.spec.install.spec.deployments[0].spec.template.spec."hostIPC") = false' "$${CSV_PATH}"
@@ -527,6 +532,7 @@ bundle-build-and-push-multiarch: ## Build a bundle image
 	$(IMAGE_TOOL) buildx build --network=none --push --platform $(ARCHS) -f $${BUNDLE_PATH}/bundle.Dockerfile -t $(BUNDLE_IMG) $${BUNDLE_PATH}
 
 bundle-render: SHELL := /bin/bash
+bundle-render: .SHELLFLAGS := -eo pipefail -c
 bundle-render: download-opm ## Add bundle to a catalog
 	[[ -z "$(CHANNEL)" ]] && { echo [ERROR] CHANNEL not defined; exit 1; }
 	[[ -z "$(BUNDLE_NAME)" ]] && { echo [ERROR] BUNDLE_NAME not defined; exit 1; }
@@ -582,6 +588,7 @@ csv-path: ## Prints path to a clusterserviceversion file for a given channel
 	echo "$${BUNDLE_PATH}/manifests/che-operator.clusterserviceversion.yaml"
 
 bundle-name: SHELL := /bin/bash
+bundle-name: .SHELLFLAGS := -eo pipefail -c
 bundle-name: ## Prints a clusterserviceversion name for a given channel
 	[[ -z "$(CHANNEL)" ]] && { echo [ERROR] CHANNEL not defined; exit 1; }
 	CSV_PATH=$$($(MAKE) csv-path)
@@ -695,6 +702,7 @@ get-envtest-assets-path: ## Resolve the path to the envtest assets for the confi
 ##@ Kubernetes helper
 
 create-catalogsource: SHELL := /bin/bash
+create-catalogsource: .SHELLFLAGS := -eo pipefail -c
 create-catalogsource: ## Creates catalog source
 	[[ -z "$(NAME)" ]] && { echo [ERROR] NAME not defined; exit 1; }
 	[[ -z "$(IMAGE)" ]] && { echo [ERROR] IMAGE not defined; exit 1; }
@@ -723,7 +731,7 @@ create-catalogsource: ## Creates catalog source
 	  }
 	}' | $(K8S_CLI) apply -f -
 
-	sleep 20s
+	sleep 20
 	$(K8S_CLI) wait --for=condition=ready pod -l "olm.catalogSource=$(NAME)" -n $${DEFINED_NAMESPACE} --timeout=240s
 
 create-operatorgroup: SHELL := /bin/bash
@@ -744,6 +752,7 @@ create-operatorgroup: ## Creates operator group
 	fi
 
 create-subscription: SHELL := /bin/bash
+create-subscription: .SHELLFLAGS := -eo pipefail -c
 create-subscription: ## Creates subscription
 	[[ -z "$(NAME)" ]] && { echo [ERROR] NAME not defined; exit 1; }
 	[[ -z "$(NAMESPACE)" ]] && { echo [ERROR] NAMESPACE not defined; exit 1; }
@@ -775,6 +784,7 @@ create-subscription: ## Creates subscription
 	fi
 
 approve-installplan: SHELL := /bin/bash
+approve-installplan: .SHELLFLAGS := -eo pipefail -c
 approve-installplan: ## Approves install plan
 	[[ -z "$(SUBSCRIPTION_NAME)" ]] && { echo [ERROR] SUBSCRIPTION_NAME not defined; exit 1; }
 	[[ -z "$(NAMESPACE)" ]] && { echo [ERROR] NAMESPACE not defined; exit 1; }
@@ -789,12 +799,13 @@ create-namespace: ## Creates namespace
 	$(K8S_CLI) create namespace $${DEFINED_NAMESPACE} || true
 
 wait-pod-running: SHELL := /bin/bash
+wait-pod-running: .SHELLFLAGS := -eo pipefail -c
 wait-pod-running: ## Wait until pod is up and running
 	[[ -z "$(SELECTOR)" ]] && { echo [ERROR] SELECTOR not defined; exit 1; }
 	[[ -z "$(NAMESPACE)" ]] && { echo [ERROR] NAMESPACE not defined; exit 1; }
 
 	while [ $$($(K8S_CLI) get pod -l $(SELECTOR) -n $(NAMESPACE) -o go-template='{{len .items}}') -eq 0 ]; do
-		sleep 10s
+		sleep 10
 	done
 	$(K8S_CLI) wait --for=condition=ready pod -l $(SELECTOR) -n $(NAMESPACE) --timeout=120s
 
@@ -872,6 +883,7 @@ create-checluster-cr: ## Creates CheCluster Custom Resource V2
 			CLUSTER_API_URL=$$(oc whoami --show-server=true) || true;
 			CLUSTER_DOMAIN=$$(echo $${CLUSTER_API_URL} | sed -E 's/https:\/\/(.*):.*/\1/g')
 			yq -riY  '.spec.networking.domain = "'$${CLUSTER_DOMAIN}'.nip.io"' $${CHECLUSTER_CR_2_APPLY}
+			yq -riY  '.spec.networking.tlsSecretName = "che-tls"' $${CHECLUSTER_CR_2_APPLY}
 		fi
 		$(K8S_CLI) apply -f $${CHECLUSTER_CR_2_APPLY} -n $${ECLIPSE_CHE_NAMESPACE}
 	fi
@@ -901,3 +913,34 @@ wait-eclipseche-version: ## Wait until Eclipse Che given version is up and runni
 		echo "[ERROR] Failed to deploy Eclipse Che '${version}' version"
 		exit 1
 	fi
+
+wait-eclipseche-reconciled: SHELL := /bin/bash
+wait-eclipseche-reconciled: ## Wait until Eclipse Che is reconciled
+	echo "[INFO] Waiting for the CheCluster reconciliation"
+
+	$(K8S_CLI) rollout status deployment/che-operator -n "$(NAMESPACE)" --timeout=120s
+
+	deadline=$$((SECONDS + 600))
+	pods=""
+
+	while (( SECONDS < deadline )); do
+		pods=$$($(K8S_CLI) get pod \
+			-l "app.kubernetes.io/component=che-operator" \
+			-n "$(NAMESPACE)" \
+			-o jsonpath='{.items[*].metadata.name}' 2>/dev/null) || pods=""
+
+		# Avoid grep -q: with pipefail, an early grep exit can cause
+		# CLI logs to fail with SIGPIPE.
+		if [[ $$(wc -w <<< "$$pods") -eq 1 ]] && \
+			$(K8S_CLI) logs "$$pods" -n "$(NAMESPACE)" 2>/dev/null | \
+			grep "Successfully reconciled" >/dev/null; then
+			echo "[INFO] CheCluster successfully reconciled"
+			exit 0
+		fi
+
+		sleep 5
+	done
+
+	echo "[ERROR] Timed out waiting for the CheCluster reconciliation"
+
+	exit 1

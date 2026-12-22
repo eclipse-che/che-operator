@@ -15,9 +15,12 @@ package gateway
 import (
 	"fmt"
 	"strings"
+	"time"
 
+	"github.com/eclipse-che/che-operator/pkg/common/cheerrors"
 	"github.com/eclipse-che/che-operator/pkg/common/infrastructure"
-	identityprovider "github.com/eclipse-che/che-operator/pkg/deploy/identity-provider"
+	"github.com/eclipse-che/che-operator/pkg/reconciler/oauthclient"
+	oauth "github.com/openshift/api/oauth/v1"
 	"github.com/sirupsen/logrus"
 	"k8s.io/apimachinery/pkg/util/intstr"
 
@@ -29,6 +32,7 @@ import (
 	defaults "github.com/eclipse-che/che-operator/pkg/common/operator-defaults"
 	"github.com/eclipse-che/che-operator/pkg/common/utils"
 	"github.com/eclipse-che/che-operator/pkg/deploy"
+	"github.com/eclipse-che/che-operator/pkg/provision/resources"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -36,14 +40,20 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 )
 
-func getGatewayOauthProxyConfigSpec(cheCtx *chetypes.CheContext, cookieSecret string) corev1.ConfigMap {
+func getGatewayOauthProxyConfigSpec(cheCtx *chetypes.CheContext, cookieSecret string) (*corev1.ConfigMap, error) {
 	var config string
+	var err error
+
 	if infrastructure.IsOpenShiftOAuthEnabled() {
-		config = openshiftOauthProxyConfig(cheCtx, cookieSecret)
+		config, err = openshiftOauthProxyConfig(cheCtx, cookieSecret)
+		if err != nil {
+			return nil, err
+		}
 	} else {
 		config = kubernetesOauthProxyConfig(cheCtx, cookieSecret)
 	}
-	return corev1.ConfigMap{
+
+	return &corev1.ConfigMap{
 		TypeMeta: metav1.TypeMeta{
 			APIVersion: corev1.SchemeGroupVersion.String(),
 			Kind:       "ConfigMap",
@@ -56,20 +66,26 @@ func getGatewayOauthProxyConfigSpec(cheCtx *chetypes.CheContext, cookieSecret st
 		Data: map[string]string{
 			"oauth-proxy.cfg": config,
 		},
-	}
+	}, nil
 }
 
-func openshiftOauthProxyConfig(cheCtx *chetypes.CheContext, cookieSecret string) string {
-	oauthSecret := ""
-	oauthClientName := ""
+func openshiftOauthProxyConfig(cheCtx *chetypes.CheContext, cookieSecret string) (string, error) {
+	name := oauthclient.GetOAuthClientName(cheCtx)
 
-	oauthClient, _ := identityprovider.GetOAuthClient(cheCtx)
-	if oauthClient == nil {
-		logrus.Error("oauth client not found")
-	} else {
-		oauthSecret = oauthClient.Secret
-		oauthClientName = oauthClient.Name
+	oauthClient := &oauth.OAuthClient{}
+	found, err := resources.OAuthClient.Get(cheCtx, name, oauthClient)
+	if err != nil {
+		return "", err
+	} else if !found {
+		return "", cheerrors.NewNotReadyError(
+			&oauth.OAuthClient{ObjectMeta: metav1.ObjectMeta{Name: name}},
+			5*time.Second,
+		)
 	}
+
+	oauthSecret := oauthClient.Secret
+	oauthClientName := oauthClient.Name
+
 	return fmt.Sprintf(`
 http_address = ":%d"
 https_address = ""
@@ -93,11 +109,11 @@ skip_provider_button = false
 		cheCtx.CheHost,
 		oauthClientName,
 		oauthSecret,
-		utils.GetValue(cheCtx.CheCluster.Spec.Networking.Auth.OAuthScope, constants.OpenShiftOAuthScope),
+		utils.ValueOrDef(cheCtx.CheCluster.Spec.Networking.Auth.OAuthScope, constants.OpenShiftOAuthScope),
 		GatewayServiceName,
 		cookieSecret,
 		cookieExpireAsString(cheCtx.CheCluster),
-		skipAuthConfig(cheCtx.CheCluster))
+		skipAuthConfig(cheCtx.CheCluster)), nil
 }
 
 func kubernetesOauthProxyConfig(cheCtx *chetypes.CheContext, cookieSecret string) string {
@@ -148,6 +164,10 @@ func skipAuthConfig(instance *chev2.CheCluster) string {
 		skipAuthPaths = append(skipAuthPaths, "^/"+constants.OpenVSXServerGatewayPath)
 	}
 	skipAuthPaths = append(skipAuthPaths, "^/$")
+	// oauth-proxy stores the unauthenticated RequestURI as the post-login redirect and
+	// discards any that contains "//". Letting "/f" through lets the Dashboard turn it
+	// into its fragment form first, which leaves only "/dashboard/" to store.
+	skipAuthPaths = append(skipAuthPaths, "^/f$")
 	skipAuthPaths = append(skipAuthPaths, "/healthz$")
 	skipAuthPaths = append(skipAuthPaths, "^/dashboard/static/preload")
 	skipAuthPaths = append(skipAuthPaths, fmt.Sprintf("^%s$", defaults.GetConsoleLinkImage()))
@@ -178,9 +198,19 @@ func oauthScopeConfig(instance *chev2.CheCluster) string {
 	return ""
 }
 
-// resolveOpenShiftOAuthProxyImage resolves the oauth-proxy image from the cluster's own
+func GetOpenShiftOAuthProxyImage(cheCtx *chetypes.CheContext) string {
+	if cheCtx.CheCluster.IsCheFlavor() && cheCtx.CheCluster.IsOAuthProxyImageResolutionFromImageStreamEnabled() {
+		if image := resolveOpenShiftOAuthProxyImageFromImageStream(cheCtx); image != "" {
+			return image
+		}
+	}
+
+	return defaults.GetGatewayOpenShiftAuthenticationSidecarImage(cheCtx.CheCluster)
+}
+
+// resolveOpenShiftOAuthProxyImageFromImageStream resolves the oauth-proxy image from the cluster's own
 // openshift/oauth-proxy ImageStream. Returns empty string when unavailable.
-func resolveOpenShiftOAuthProxyImage(cheCtx *chetypes.CheContext) string {
+func resolveOpenShiftOAuthProxyImageFromImageStream(cheCtx *chetypes.CheContext) string {
 	imageStream := &unstructured.Unstructured{}
 	imageStream.SetGroupVersionKind(schema.GroupVersionKind{
 		Group:   "image.openshift.io",
@@ -219,12 +249,10 @@ func resolveOpenShiftOAuthProxyImage(cheCtx *chetypes.CheContext) string {
 		digest, _, _ := unstructured.NestedString(firstItem, "image")
 		if internalRegistry != "" && digest != "" {
 			ref := internalRegistry + "@" + digest
-			logrus.Infof("Resolved oauth-proxy image from cluster release payload: %s", ref)
 			return ref
 		}
 	}
 
-	logrus.Warn("openshift/oauth-proxy ImageStream found but contains no image reference, using default")
 	return ""
 }
 
@@ -241,19 +269,21 @@ func getOauthProxyContainerSpec(cheCtx *chetypes.CheContext) corev1.Container {
 	var image, probePath string
 	var args = []string{"--config=/etc/oauth-proxy/oauth-proxy.cfg"}
 	if infrastructure.IsOpenShiftOAuthEnabled() {
-		// Guarded to upstream Che only; downstream manages its own oauth-proxy image.
-		if cheCtx.CheCluster.IsCheFlavor() && cheCtx.CheCluster.IsOAuthProxyImageResolutionFromImageStreamEnabled() {
-			image = resolveOpenShiftOAuthProxyImage(cheCtx)
-		}
-		if image == "" {
-			image = defaults.GetGatewayOpenShiftAuthenticationSidecarImage(cheCtx.CheCluster)
-		}
+		image = GetOpenShiftOAuthProxyImage(cheCtx)
 		probePath = "/oauth/healthz"
 	} else {
 		image = defaults.GetGatewayKubernetesAuthenticationSidecarImage(cheCtx.CheCluster)
 		probePath = "/ping"
 		args = append(args, "--ping-path=/ping", "--exclude-logging-path=/ping")
 	}
+
+	env := []corev1.EnvVar{
+		{
+			Name:  "CM_REVISION",
+			Value: configMapRevision,
+		},
+	}
+	env = append(env, cheCtx.Proxy.AsEnvVars()...)
 
 	return corev1.Container{
 		Name:            "oauth-proxy",
@@ -279,24 +309,7 @@ func getOauthProxyContainerSpec(cheCtx *chetypes.CheContext) corev1.Container {
 		Ports: []corev1.ContainerPort{
 			{ContainerPort: GatewayServicePort, Protocol: "TCP"},
 		},
-		Env: []corev1.EnvVar{
-			{
-				Name:  "http_proxy",
-				Value: cheCtx.Proxy.HttpProxy,
-			},
-			{
-				Name:  "https_proxy",
-				Value: cheCtx.Proxy.HttpsProxy,
-			},
-			{
-				Name:  "no_proxy",
-				Value: cheCtx.Proxy.NoProxy,
-			},
-			{
-				Name:  "CM_REVISION",
-				Value: configMapRevision,
-			},
-		},
+		Env: env,
 		ReadinessProbe: &corev1.Probe{
 			ProbeHandler: corev1.ProbeHandler{
 				HTTPGet: &corev1.HTTPGetAction{
@@ -336,14 +349,8 @@ func getOauthProxyContainerSpec(cheCtx *chetypes.CheContext) corev1.Container {
 
 func getOauthProxyConfigVolume() corev1.Volume {
 	return corev1.Volume{
-		Name: "oauth-proxy-config",
-		VolumeSource: corev1.VolumeSource{
-			ConfigMap: &corev1.ConfigMapVolumeSource{
-				LocalObjectReference: corev1.LocalObjectReference{
-					Name: "che-gateway-config-oauth-proxy",
-				},
-			},
-		},
+		Name:         "oauth-proxy-config",
+		VolumeSource: resources.VolumeSource.FromConfigMap("che-gateway-config-oauth-proxy"),
 	}
 }
 

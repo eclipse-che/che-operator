@@ -15,9 +15,7 @@ package usernamespace
 import (
 	"context"
 
-	"github.com/eclipse-che/che-operator/pkg/common/constants"
-	"github.com/eclipse-che/che-operator/pkg/deploy"
-	"github.com/eclipse-che/che-operator/pkg/deploy/devworkspace"
+	"github.com/eclipse-che/che-operator/pkg/common/dwo"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/util/workqueue"
@@ -40,8 +38,7 @@ func (r *CheUserNamespaceReconciler) watchRuleForDevWorkspacePod() handler.Event
 				return
 			}
 
-			if !deploy.IsDevWorkspaceComponent(pod.GetLabels()) ||
-				pod.Spec.ServiceAccountName != constants.DevWorkspaceServiceAccountName {
+			if !dwo.IsOperatorPod(pod) {
 				return
 			}
 
@@ -72,15 +69,14 @@ func (r *CheUserNamespaceReconciler) watchRuleForDevWorkspacePod() handler.Event
 				return
 			}
 
-			if !deploy.IsDevWorkspaceComponent(pod.GetLabels()) ||
-				pod.Spec.ServiceAccountName != constants.DevWorkspaceServiceAccountName {
+			if !dwo.IsOperatorPod(pod) {
 				return
 			}
 
 			currentDWONamespace := r.getDWONamespace()
 
 			// Find the new DWO namespace
-			newDWONamespace, err := devworkspace.GetDevWorkspaceOperatorNamespace(ctx, r.clientWrapper)
+			newDWONamespace, err := dwo.GetOperatorNamespace(ctx, r.clusterAPI.ClientWrapper)
 			if err != nil {
 				logger.Error(err, "Failed to get DevWorkspaceOperator namespace")
 				return

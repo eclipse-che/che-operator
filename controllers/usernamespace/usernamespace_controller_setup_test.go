@@ -18,10 +18,8 @@ import (
 	"testing"
 
 	"github.com/eclipse-che/che-operator/controllers/namespacecache"
-	k8sclient "github.com/eclipse-che/che-operator/pkg/common/k8s-client"
-	"k8s.io/utils/ptr"
-
 	"github.com/eclipse-che/che-operator/pkg/common/test"
+	"k8s.io/utils/ptr"
 
 	chev2 "github.com/eclipse-che/che-operator/api/v2"
 	"github.com/eclipse-che/che-operator/pkg/common/constants"
@@ -107,7 +105,7 @@ func setupCheCluster(t *testing.T, ctx context.Context, cl client.Client, cheNam
 	// also create the self-signed-certificate secret to pretend we have TLS set up
 	cert := &corev1.Secret{
 		ObjectMeta: metav1.ObjectMeta{
-			Name:      constants.DefaultSelfSignedCertificateSecretName,
+			Name:      constants.SelfSignedCertificateSecretName,
 			Namespace: cheNamespaceName,
 		},
 		Data: map[string][]byte{
@@ -151,27 +149,18 @@ func setupCheCluster(t *testing.T, ctx context.Context, cl client.Client, cheNam
 
 }
 
-func setup(infraType infrastructure.Type, objs ...client.Object) (*runtime.Scheme, client.Client, *CheUserNamespaceReconciler) {
-	infrastructure.InitializeForTesting(infraType)
-
-	cheCtx := test.NewCtxBuilder().WithObjects(objs...).WithCheCluster(nil).Build()
+func setup(objs ...client.Object) (*runtime.Scheme, client.Client, *CheUserNamespaceReconciler) {
+	cheCtx := test.NewCheContextBuilder().WithObjects(objs...).WithCheCluster(nil).Build()
 
 	cl := cheCtx.ClusterAPI.Client
 	scheme := cheCtx.ClusterAPI.Scheme
 
-	r := &CheUserNamespaceReconciler{
-		client:                 cl,
-		nonCachedClient:        cl,
-		clientWrapper:          k8sclient.NewK8sClient(cl, scheme),
-		nonCachedClientWrapper: k8sclient.NewK8sClient(cl, scheme),
-		scheme:                 scheme,
-		namespaceCache: &namespacecache.NamespaceCache{
+	r := NewCheUserNamespaceReconciler(
+		&namespacecache.NamespaceCache{
 			Client:          cl,
 			KnownNamespaces: map[string]namespacecache.NamespaceInfo{},
 			Lock:            sync.Mutex{},
-		},
-	}
-
+		})
 	r.setDWONamespace("devworkspace-controller")
 
 	return scheme, cl, r

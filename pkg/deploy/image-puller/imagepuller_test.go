@@ -30,12 +30,16 @@ import (
 
 	chev2 "github.com/eclipse-che/che-operator/api/v2"
 	"github.com/eclipse-che/che-operator/pkg/common/constants"
+	"github.com/eclipse-che/che-operator/pkg/common/infrastructure"
+	defaults "github.com/eclipse-che/che-operator/pkg/common/operator-defaults"
 	"github.com/eclipse-che/che-operator/pkg/common/test"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 )
 
 func TestImagePullerConfiguration(t *testing.T) {
+	test.InitializeDefaults(infrastructure.OpenShiftV4)
+
 	type testCase struct {
 		name                string
 		cheCluster          *chev2.CheCluster
@@ -51,10 +55,13 @@ func TestImagePullerConfiguration(t *testing.T) {
 				Enable: true,
 			}),
 			testCaseFilePath: "image-puller-resources-test/imagepuller_testcase_1.json",
+			initObjects:      []client.Object{test.NewDWOPod("devworkspace-controller", testProjectCloneImage)},
 			expectedImagePuller: InitImagePuller(chev1alpha1.KubernetesImagePullerSpec{
 				DeploymentName: defaultDeploymentName,
 				ConfigMapName:  defaultConfigMapName,
-				Images:         "image-1-0=image_1;image-2-1=image_2;",
+				Images: "image-1-0=image_1;image-2-1=image_2;" +
+					"project-clone-2=" + testProjectCloneImage + ";" +
+					"che--traefik-3=" + defaults.GetGatewayImage(&chev2.CheCluster{}) + ";",
 			}),
 		},
 		{
@@ -86,11 +93,14 @@ func TestImagePullerConfiguration(t *testing.T) {
 					DeploymentName: defaultDeploymentName,
 					ConfigMapName:  defaultConfigMapName,
 				}),
+				test.NewDWOPod("devworkspace-controller", testProjectCloneImage),
 			},
 			expectedImagePuller: InitImagePuller(chev1alpha1.KubernetesImagePullerSpec{
 				DeploymentName: defaultDeploymentName,
 				ConfigMapName:  defaultConfigMapName,
-				Images:         "image-1-0=image_1;image-2-1=image_2;image-3-2=image_3;",
+				Images: "image-1-0=image_1;image-2-1=image_2;image-3-2=image_3;" +
+					"project-clone-3=" + testProjectCloneImage + ";" +
+					"che--traefik-4=" + defaults.GetGatewayImage(&chev2.CheCluster{}) + ";",
 			}),
 		},
 		{
@@ -134,7 +144,9 @@ func TestImagePullerConfiguration(t *testing.T) {
 
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {
-			cheCtx := test.NewCtxBuilder().WithCheCluster(testCase.cheCluster).WithObjects(testCase.initObjects...).Build()
+			test.StartOn(infrastructure.OpenShiftV4)
+
+			cheCtx := test.NewCheContextBuilder().WithCheCluster(testCase.cheCluster).WithObjects(testCase.initObjects...).Build()
 
 			ip := &ImagePuller{
 				externalImages: &ExternalImagesProvider{
@@ -145,7 +157,7 @@ func TestImagePullerConfiguration(t *testing.T) {
 				},
 			}
 
-			test.EnsureReconcile(t, cheCtx, ip.Reconcile)
+			assert.NoError(t, test.ReconcileTwice(cheCtx, ip.Reconcile))
 
 			actualImagePuller := &chev1alpha1.KubernetesImagePuller{}
 			err := cheCtx.ClusterAPI.Client.Get(context.TODO(), types.NamespacedName{Namespace: "eclipse-che", Name: "eclipse-che-image-puller"}, actualImagePuller)

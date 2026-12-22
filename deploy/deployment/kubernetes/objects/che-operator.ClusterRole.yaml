@@ -263,12 +263,23 @@ rules:
   - consoles
   verbs:
   - get
+  - list
+  - watch
 - apiGroups:
   - config.openshift.io
   resourceNames:
   - cluster
   resources:
   - proxies
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - config.openshift.io
+  resourceNames:
+  - cluster
+  resources:
   - authentications
   verbs:
   - get
@@ -372,6 +383,8 @@ rules:
   - delete
   - update
   - use
+  - list
+  - watch
 - apiGroups:
   - ""
   resources:
@@ -403,6 +416,7 @@ rules:
   verbs:
   - create
   - delete
+  - deletecollection
   - get
   - update
   - patch

@@ -13,12 +13,6 @@
 package constants
 
 const (
-	// Dashboard
-	DefaultDashboardMemoryLimit   = "1024Mi"
-	DefaultDashboardMemoryRequest = "32Mi"
-	DefaultDashboardCpuLimit      = "500m"
-	DefaultDashboardCpuRequest    = "100m"
-
 	// Gateway
 	DefaultGatewayMemoryLimit                    = "256Mi"
 	DefaultGatewayMemoryRequest                  = "64Mi"
@@ -29,26 +23,20 @@ const (
 	DefaultOAuthProxyCookieExpireSeconds         = int32(86400)
 	DefaultOAuthProxyResolveImageFromImageStream = true
 
-	// PluginRegistry
-	DefaultPluginRegistryMemoryLimit                          = "256Mi"
-	DefaultPluginRegistryMemoryLimitEmbeddedOpenVSXRegistry   = "4Gi"
-	DefaultPluginRegistryMemoryRequest                        = "32Mi"
-	DefaultPluginRegistryMemoryRequestEmbeddedOpenVSXRegistry = "512Mi"
-	DefaultPluginRegistryCpuLimit                             = "500m"
-	DefaultPluginRegistryCpuRequest                           = "100m"
-
 	// OpenVSXRegistry Common
 	OpenVSXCredentialsSecret = "openvsx-credentials"
 
 	// OpenVSXRegistry Server
-	OpenVSXServerComponentName = "openvsx-server"
-	OpenVSXServerGatewayPath   = "openvsx"
-	OpenVSXServerMemoryLimit   = "2Gi"
-	OpenVSXServerMemoryRequest = "512Mi"
-	OpenVSXServerCpuLimit      = "1"
-	OpenVSXServerCpuRequest    = "100m"
-	OpenVSXServerClaimSize     = "3Gi"
-	OpenVSXServerServicePort   = int32(8080)
+	// OpenVSXServerOriginalApplicationConfig stores the operator-generated application.yml in a ConfigMap annotation.
+	OpenVSXServerOriginalApplicationConfig = "che.eclipse.org/last-applied-configuration"
+	OpenVSXServerComponentName             = "openvsx-server"
+	OpenVSXServerGatewayPath               = "openvsx"
+	OpenVSXServerMemoryLimit               = "4Gi"
+	OpenVSXServerMemoryRequest             = "1Gi"
+	OpenVSXServerCpuLimit                  = "1"
+	OpenVSXServerCpuRequest                = "100m"
+	OpenVSXServerClaimSize                 = "3Gi"
+	OpenVSXServerServicePort               = int32(8080)
 
 	// OpenVSXRegistry Server extensions
 	OpenVSXServerExtensionPublishJobName    = "openvsx-server-publisher"
@@ -85,6 +73,10 @@ const (
 	DefaultSecurityContextFsGroup   = 1724
 	DefaultSecurityContextRunAsUser = 1724
 	DefaultCheServiceAccountName    = "che"
+
+	// GitServices
+	DefaultOauthTokenRefreshEnabled   = false
+	DefaultOauthTokenRefreshPeriodSec = int32(600)
 
 	// Certificates
 	DefaultCaBundleCertsCMName             = "ca-certs"
@@ -154,9 +146,9 @@ const (
 	OpenShiftCreateKubernetesNamespaces = false
 
 	// Ingress
-	DefaultSelfSignedCertificateSecretName = "self-signed-certificate"
-	DefaultCheTLSSecretName                = "che-tls"
-	DefaultIngressClass                    = "nginx"
+	SelfSignedCertificateSecretName = "self-signed-certificate"
+	DefaultCheTLSSecretName         = "che-tls"
+	DefaultIngressClass             = "nginx"
 
 	// components name
 	DevfileRegistryName                = "devfile-registry"
@@ -166,37 +158,32 @@ const (
 	GatewayAuthenticationContainerName = "oauth-proxy"
 	GatewayAuthorizationContainerName  = "kube-rbac-proxy"
 	KubernetesImagePullerComponentName = "kubernetes-image-puller"
-	EditorDefinitionComponentName      = "editor-definition"
 	CheCABundle                        = "ca-bundle"
 	MetricsComponentName               = "metrics"
 	WorkspacesNamespaceComponentName   = "workspaces-namespace"
 
 	// common
-	CheFlavor             = "che"
-	CheEclipseOrg         = "che.eclipse.org"
-	WorkspacesConfig      = "workspaces-config"
-	InstallOrUpdateFailed = "InstallOrUpdateFailed"
-	FinalizerSuffix       = "finalizers.che.eclipse.org"
-	PublicCertsDir        = "/public-certs"
+	CheFlavor        = "che"
+	CheEclipseOrg    = "che.eclipse.org"
+	WorkspacesConfig = "workspaces-config"
+	PublicCertsDir   = "/public-certs"
 
-	// DevWorkspace
-	DevWorkspaceControllerName             = "devworkspace-controller"
-	DevWorkspaceOperatorName               = "devworkspace-operator"
-	DevWorkspaceServiceAccountName         = "devworkspace-controller-serviceaccount"
-	DefaultContainerBuildSccName           = "container-build"
-	DefaultContainerRunSccName             = "container-run"
+	// DevWorkspace operator
+	DWOKubernetesNameLabelValue   = "devworkspace-controller"
+	DWOKubernetesPartOfLabelValue = "devworkspace-operator"
+	DWOServiceAccountName         = "devworkspace-controller-serviceaccount"
+	DWOProjectCloneImageEnvName   = "RELATED_IMAGE_project_clone"
+
 	DefaultDisableContainerRunCapabilities = true
 
 	// Networking
-	NetworkPolicyEnabled = false
+	DefaultNetworkPolicyEnabled = false
 
 	// AgentSandbox
 	AgentSandboxEnabled       = false
 	AgentSandboxComponentName = "agent-sandbox"
 
-	// Finalizers
-	ContainerBuildFinalizer = "container-build.finalizers.che.eclipse.org"
-	ContainerRunFinalizer   = "che.eclipse.org/container-run"
+	Finalizer = "che.eclipse.org/checluster-controller"
 )
 
 var (

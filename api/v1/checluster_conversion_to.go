@@ -1,5 +1,5 @@
 //
-// Copyright (c) 2019-2023 Red Hat, Inc.
+// Copyright (c) 2019-2026 Red Hat, Inc.
 // This program and the accompanying materials are made
 // available under the terms of the Eclipse Public License 2.0
 // which is available at https://www.eclipse.org/legal/epl-2.0/
@@ -15,6 +15,7 @@ package v1
 import (
 	"context"
 	"fmt"
+	"maps"
 	"strconv"
 	"strings"
 
@@ -25,14 +26,15 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 
 	chev2 "github.com/eclipse-che/che-operator/api/v2"
+	"github.com/eclipse-che/che-operator/pkg/common/clusterapi"
 	"github.com/eclipse-che/che-operator/pkg/common/constants"
 	"github.com/eclipse-che/che-operator/pkg/common/infrastructure"
-	k8shelper "github.com/eclipse-che/che-operator/pkg/common/k8s-helper"
 	defaults "github.com/eclipse-che/che-operator/pkg/common/operator-defaults"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/conversion"
 )
 
@@ -143,7 +145,7 @@ func (src *CheCluster) convertTo_DevEnvironments(dst *chev2.CheCluster) error {
 
 	dst.Spec.DevEnvironments.DefaultNamespace.Template = src.Spec.Server.WorkspaceNamespaceDefault
 	dst.Spec.DevEnvironments.DefaultNamespace.AutoProvision = src.Spec.Server.AllowAutoProvisionUserNamespace
-	dst.Spec.DevEnvironments.NodeSelector = utils.CloneMap(src.Spec.Server.WorkspacePodNodeSelector)
+	dst.Spec.DevEnvironments.NodeSelector = maps.Clone(src.Spec.Server.WorkspacePodNodeSelector)
 
 	dst.Spec.DevEnvironments.Tolerations = append(dst.Spec.DevEnvironments.Tolerations, src.Spec.Server.WorkspacePodTolerations...)
 
@@ -183,7 +185,7 @@ func (src *CheCluster) convertTo_Networking(dst *chev2.CheCluster) error {
 	if infrastructure.IsOpenShift() {
 		dst.Spec.Networking = chev2.CheClusterSpecNetworking{
 			Labels:        utils.ParseMap(src.Spec.Server.CheServerRoute.Labels),
-			Annotations:   utils.CloneMap(src.Spec.Server.CheServerRoute.Annotations),
+			Annotations:   maps.Clone(src.Spec.Server.CheServerRoute.Annotations),
 			Hostname:      src.Spec.Server.CheHost,
 			Domain:        src.Spec.Server.CheServerRoute.Domain,
 			TlsSecretName: src.Spec.Server.CheHostTLSSecret,
@@ -232,7 +234,7 @@ func (src *CheCluster) convertTo_Networking_Auth(dst *chev2.CheCluster) error {
 }
 
 func (src *CheCluster) convertTo_Networking_Auth_Gateway(dst *chev2.CheCluster) error {
-	dst.Spec.Networking.Auth.Gateway.ConfigLabels = utils.CloneMap(src.Spec.Server.SingleHostGatewayConfigMapLabels)
+	dst.Spec.Networking.Auth.Gateway.ConfigLabels = maps.Clone(src.Spec.Server.SingleHostGatewayConfigMapLabels)
 
 	containers2add := append([]*chev2.Container{},
 		toCheV2ContainerWithImageAndEnv(constants.GatewayContainerName, src.Spec.Server.SingleHostGatewayImage, src.Spec.Auth.GatewayEnv),
@@ -304,7 +306,7 @@ func (src *CheCluster) convertTo_Components_Metrics(dst *chev2.CheCluster) error
 }
 
 func (src *CheCluster) convertTo_Components_CheServer(dst *chev2.CheCluster) error {
-	dst.Spec.Components.CheServer.ExtraProperties = utils.CloneMap(src.Spec.Server.CustomCheProperties)
+	dst.Spec.Components.CheServer.ExtraProperties = maps.Clone(src.Spec.Server.CustomCheProperties)
 	dst.Spec.Components.CheServer.LogLevel = src.Spec.Server.CheLogLevel
 	if src.Spec.Server.CheClusterRoles != "" {
 		dst.Spec.Components.CheServer.ClusterRoles = strings.Split(src.Spec.Server.CheClusterRoles, ",")
@@ -485,9 +487,11 @@ func parseSecurityContext(cheClusterV1 *CheCluster) (*int64, *int64, error) {
 // Create a secret with a user's credentials
 // Username and password are stored in `user` and `password` fields correspondingly.
 func createCredentialsSecret(username string, password string, secretName string, namespace string) error {
-	k8sHelper := k8shelper.GetInstance()
-
-	_, err := k8sHelper.GetClientSet().CoreV1().Secrets(namespace).Get(context.TODO(), secretName, metav1.GetOptions{})
+	key := client.ObjectKey{
+		Name:      secretName,
+		Namespace: namespace,
+	}
+	err := clusterapi.Get().NonCachingClient.Get(context.TODO(), key, &corev1.Secret{})
 	if err == nil {
 		// Credentials secret already exists, we can't proceed
 		return fmt.Errorf("secret %s already exists", secretName)
@@ -507,8 +511,8 @@ func createCredentialsSecret(username string, password string, secretName string
 		},
 	}
 
-	if _, err := k8sHelper.GetClientSet().CoreV1().Secrets(namespace).Create(context.TODO(), secret, metav1.CreateOptions{}); err != nil {
-		return err
+	if err := clusterapi.Get().NonCachingClient.Create(context.TODO(), secret); err != nil {
+		return fmt.Errorf("failed to create Secret %s/%s: %w", namespace, secretName, err)
 	}
 
 	logger.Info("Credentials secret '" + secretName + "' with created.")
@@ -524,16 +528,22 @@ func renameTrustStoreConfigMapToDefault(trustStoreConfigMapName string, namespac
 		return nil
 	}
 
-	k8sHelper := k8shelper.GetInstance()
-
-	_, err := k8sHelper.GetClientSet().CoreV1().ConfigMaps(namespace).Get(context.TODO(), constants.DefaultCaBundleCertsCMName, metav1.GetOptions{})
+	key := client.ObjectKey{
+		Namespace: namespace,
+		Name:      constants.DefaultCaBundleCertsCMName,
+	}
+	err := clusterapi.Get().NonCachingClient.Get(context.TODO(), key, &corev1.ConfigMap{})
 	if err == nil {
 		// ConfigMap with a default name already exists, we can't proceed
 		return fmt.Errorf("TrustStore ConfigMap %s already exists", constants.DefaultCaBundleCertsCMName)
 	}
 
-	existedTrustStoreConfigMap, err := k8sHelper.GetClientSet().CoreV1().ConfigMaps(namespace).Get(context.TODO(), trustStoreConfigMapName, metav1.GetOptions{})
-	if err != nil {
+	existedTrustStoreConfigMap := &corev1.ConfigMap{}
+	key = client.ObjectKey{
+		Name:      trustStoreConfigMapName,
+		Namespace: namespace,
+	}
+	if err := clusterapi.Get().NonCachingClient.Get(context.TODO(), key, existedTrustStoreConfigMap); err != nil {
 		if errors.IsNotFound(err) {
 			// ConfigMap not found, nothing to rename
 			return nil
@@ -561,13 +571,13 @@ func renameTrustStoreConfigMapToDefault(trustStoreConfigMapName string, namespac
 	}
 
 	// Create TrustStore ConfigMap with a default name
-	if _, err = k8sHelper.GetClientSet().CoreV1().ConfigMaps(namespace).Create(context.TODO(), newTrustStoreConfigMap, metav1.CreateOptions{}); err != nil {
-		return err
+	if err := clusterapi.Get().NonCachingClient.Create(context.TODO(), newTrustStoreConfigMap); err != nil {
+		return fmt.Errorf("failed to create ConfigMap %s/%s: %w", namespace, newTrustStoreConfigMap.Name, err)
 	}
 
 	// Delete legacy TrustStore ConfigMap
-	if err = k8sHelper.GetClientSet().CoreV1().ConfigMaps(namespace).Delete(context.TODO(), trustStoreConfigMapName, metav1.DeleteOptions{}); err != nil {
-		return err
+	if err := clusterapi.Get().NonCachingClient.Delete(context.TODO(), existedTrustStoreConfigMap); err != nil {
+		return fmt.Errorf("failed to delete ConfigMap %s/%s: %w", namespace, existedTrustStoreConfigMap.Name, err)
 	}
 
 	logger.Info("TrustStore ConfigMap '" + constants.DefaultCaBundleCertsCMName + "' created.")
