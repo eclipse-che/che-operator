@@ -136,12 +136,6 @@ const (
 	CheEclipseOrgUsername                           = "che.eclipse.org/username"
 
 	// DevEnvironments
-	PerUserPVCStorageStrategy           = "per-user"
-	DefaultPvcStorageStrategy           = "per-user"
-	PerWorkspacePVCStorageStrategy      = "per-workspace"
-	EphemeralPVCStorageStrategy         = "ephemeral"
-	CommonPVCStorageStrategy            = "common"
-	DefaultDeploymentStrategy           = "Recreate"
 	DefaultAutoProvision                = true
 	OpenShiftCreateKubernetesNamespaces = false
 

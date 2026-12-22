@@ -15,6 +15,7 @@ package labelbackfill
 import (
 	"fmt"
 
+	controllerv1alpha1 "github.com/devfile/devworkspace-operator/apis/controller/v1alpha1"
 	chev2 "github.com/eclipse-che/che-operator/api/v2"
 	"github.com/eclipse-che/che-operator/pkg/common/chetypes"
 	"github.com/eclipse-che/che-operator/pkg/common/constants"
@@ -23,6 +24,7 @@ import (
 	"github.com/eclipse-che/che-operator/pkg/common/utils"
 	"github.com/eclipse-che/che-operator/pkg/provision/clientwrapper"
 	"github.com/eclipse-che/che-operator/pkg/reconciler"
+	devworkspaceoperatorconfig "github.com/eclipse-che/che-operator/pkg/reconciler/dwo-config"
 	"github.com/eclipse-che/che-operator/pkg/reconciler/oauthclient"
 	consolev1 "github.com/openshift/api/console/v1"
 	oauth "github.com/openshift/api/oauth/v1"
@@ -104,6 +106,10 @@ func (r *LabelBackfillReconciler) backfillKnownObjects(cheCtx *chetypes.CheConte
 		return err
 	}
 
+	if err := r.backfillDWOC(cheCtx); err != nil {
+		return err
+	}
+
 	return nil
 }
 
@@ -180,6 +186,16 @@ func (r *LabelBackfillReconciler) backfillOAuthClient(cheCtx *chetypes.CheContex
 	key := client.ObjectKey{Name: oauthclient.GetOAuthClientName(cheCtx)}
 
 	return r.backfillPartOfLabel(cheCtx, key, &oauth.OAuthClient{})
+}
+
+func (r *LabelBackfillReconciler) backfillDWOC(cheCtx *chetypes.CheContext) error {
+	if !infrastructure.IsDevWorkspaceOperatorConfigEnabled(cheCtx.ClusterAPI.DiscoveryClient) {
+		return nil
+	}
+
+	key := client.ObjectKey{Name: devworkspaceoperatorconfig.DevWorkspaceOperatorConfigResourceName, Namespace: cheCtx.CheCluster.Namespace}
+
+	return r.backfillPartOfLabel(cheCtx, key, &controllerv1alpha1.DevWorkspaceOperatorConfig{})
 }
 
 func (r *LabelBackfillReconciler) backfillPartOfLabel(cheCtx *chetypes.CheContext, key client.ObjectKey, obj client.Object) error {

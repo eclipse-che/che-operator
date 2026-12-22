@@ -42,12 +42,13 @@ var (
 
 	operatorNamespace string
 
-	agentSandbox          = schema.GroupKind{Group: "agents.x-k8s.io", Kind: "Sandbox"}
-	serviceMonitor        = schema.GroupKind{Group: "monitoring.coreos.com", Kind: "ServiceMonitor"}
-	kubernetesImagePuller = schema.GroupKind{Group: "che.eclipse.org", Kind: "KubernetesImagePuller"}
-	oAuthClient           = schema.GroupKind{Group: "oauth.openshift.io", Kind: "OAuthClient"}
-	consoleLink           = schema.GroupKind{Group: "console.openshift.io", Kind: "ConsoleLink"}
-	leaseCoordination     = schema.GroupKind{Group: "coordination.k8s.io", Kind: "Lease"}
+	agentSandbox               = schema.GroupKind{Group: "agents.x-k8s.io", Kind: "Sandbox"}
+	serviceMonitor             = schema.GroupKind{Group: "monitoring.coreos.com", Kind: "ServiceMonitor"}
+	kubernetesImagePuller      = schema.GroupKind{Group: "che.eclipse.org", Kind: "KubernetesImagePuller"}
+	devworkspaceOperatorConfig = schema.GroupKind{Group: "controller.devfile.io", Kind: "DevWorkspaceOperatorConfig"}
+	oAuthClient                = schema.GroupKind{Group: "oauth.openshift.io", Kind: "OAuthClient"}
+	consoleLink                = schema.GroupKind{Group: "console.openshift.io", Kind: "ConsoleLink"}
+	leaseCoordination          = schema.GroupKind{Group: "coordination.k8s.io", Kind: "Lease"}
 
 	logger = ctrl.Log.WithName("infrastructure")
 )
@@ -103,6 +104,16 @@ func IsKubernetesImagePullerEnabled(discovery discovery.DiscoveryInterface) bool
 	}
 
 	return hasAPIResource(apiResources, kubernetesImagePuller)
+}
+
+func IsDevWorkspaceOperatorConfigEnabled(discovery discovery.DiscoveryInterface) bool {
+	_, apiResources, err := discovery.ServerGroupsAndResources()
+	if err != nil {
+		logger.Error(err, "Failed to get API resources list")
+		return false
+	}
+
+	return hasAPIResource(apiResources, devworkspaceOperatorConfig)
 }
 
 func IsAgentSandboxEnabled(discovery discovery.DiscoveryInterface) bool {

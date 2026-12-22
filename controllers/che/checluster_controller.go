@@ -28,6 +28,7 @@ import (
 	"github.com/eclipse-che/che-operator/pkg/reconciler/consolelink"
 	containercapabilities "github.com/eclipse-che/che-operator/pkg/reconciler/container-capabilities"
 	"github.com/eclipse-che/che-operator/pkg/reconciler/dashboard"
+	devworkspaceoperatorconfig "github.com/eclipse-che/che-operator/pkg/reconciler/dwo-config"
 	dwonamespace "github.com/eclipse-che/che-operator/pkg/reconciler/dwo-namespace"
 	editorsdefinitions "github.com/eclipse-che/che-operator/pkg/reconciler/editors-definitions"
 	"github.com/eclipse-che/che-operator/pkg/reconciler/labelbackfill"
@@ -46,7 +47,6 @@ import (
 
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
-	"github.com/eclipse-che/che-operator/pkg/deploy/devworkspace"
 	imagepuller "github.com/eclipse-che/che-operator/pkg/deploy/image-puller"
 
 	"github.com/eclipse-che/che-operator/pkg/common/chetypes"
@@ -105,7 +105,7 @@ func NewReconciler(namespace string) *CheClusterReconciler {
 	reconcilerManager.AddReconciler(selfsignedcert.NewReconciler())
 	reconcilerManager.AddReconciler(tls.NewCertificatesReconciler())
 
-	reconcilerManager.AddReconciler(devworkspace.NewDevWorkspaceConfigReconciler())
+	reconcilerManager.AddReconciler(devworkspaceoperatorconfig.NewReconciler())
 	reconcilerManager.AddReconciler(gateway.NewGatewayPermissionsReconciler())
 	reconcilerManager.AddReconciler(&networkpolicy.NetworkPoliciesReconciler{})
 	reconcilerManager.AddReconciler(server.NewBaseDomainReconciler())
