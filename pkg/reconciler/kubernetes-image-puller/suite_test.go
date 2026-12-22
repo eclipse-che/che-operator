@@ -15,11 +15,15 @@ package kubernetesimagepuller
 import (
 	"testing"
 
+	"github.com/eclipse-che/che-operator/pkg/common/infrastructure"
+	"github.com/eclipse-che/che-operator/pkg/common/test"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )
 
 func TestKubernetesImagePuller(t *testing.T) {
+	test.InitializeDefaults(infrastructure.OpenShiftV4)
+
 	RegisterFailHandler(Fail)
 	RunSpecs(t, "KubernetesImagePuller Reconciler Suite")
 }

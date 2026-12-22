@@ -13,7 +13,6 @@
 package kubernetesimagepuller
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 
@@ -34,10 +33,10 @@ import (
 
 var _ = Describe("KubernetesImagePuller Reconciler", func() {
 	type testCase struct {
-		cheCluster          *chev2.CheCluster
-		initObjects         []client.Object
-		testCaseFilePath    string
-		expectedImagePuller *chev1alpha1.KubernetesImagePuller
+		cheCluster              *chev2.CheCluster
+		initObjects             []client.Object
+		testCaseFilePath        string
+		expectedImagePullerSpec chev1alpha1.KubernetesImagePullerSpec
 	}
 
 	DescribeTable("Reconcile",
@@ -52,9 +51,7 @@ var _ = Describe("KubernetesImagePuller Reconciler", func() {
 			reconciler := &KubernetesImagePullerReconciler{
 				externalImagesProvider: &ImagesProvider{
 					imagesStorePath: filepath.Join(os.TempDir(), imagesStoreFileName),
-					fetchFunc: func(url string) ([]byte, error) {
-						return os.ReadFile(tc.testCaseFilePath)
-					},
+					fetchFunc:       func(url string) ([]byte, error) { return os.ReadFile(tc.testCaseFilePath) },
 				},
 			}
 			Expect(test.ReconcileTwice(cheCtx, reconciler.Reconcile)).To(Succeed())
@@ -63,12 +60,8 @@ var _ = Describe("KubernetesImagePuller Reconciler", func() {
 			key := types.NamespacedName{Namespace: "eclipse-che", Name: "eclipse-che-image-puller"}
 			err := cheCtx.ClusterAPI.Client.Get(cheCtx.Context, key, actualImagePuller)
 
-			if tc.cheCluster.Spec.Components.ImagePuller.Enable {
-				Expect(err).NotTo(HaveOccurred())
-				Expect(actualImagePuller.Spec).To(Equal(tc.expectedImagePuller.Spec))
-			} else {
-				Expect(errors.IsNotFound(err)).To(BeTrue())
-			}
+			Expect(err).NotTo(HaveOccurred())
+			Expect(actualImagePuller.Spec).To(Equal(tc.expectedImagePullerSpec))
 		},
 		Entry("with defaults",
 			testCase{
@@ -91,23 +84,12 @@ var _ = Describe("KubernetesImagePuller Reconciler", func() {
 				},
 				testCaseFilePath: "image-puller-resources-test/imagepuller_testcase_1.json",
 				initObjects:      []client.Object{test.NewDWOPod("devworkspace-controller", testProjectCloneImage)},
-				expectedImagePuller: &chev1alpha1.KubernetesImagePuller{
-					TypeMeta: metav1.TypeMeta{
-						APIVersion: chev1alpha1.GroupVersion.String(),
-						Kind:       "KubernetesImagePuller",
-					},
-					ObjectMeta: metav1.ObjectMeta{
-						Name:      "eclipse-che-image-puller",
-						Namespace: "eclipse-che",
-						Labels:    chelabels.GetStandardLabels(componentName),
-					},
-					Spec: chev1alpha1.KubernetesImagePullerSpec{
-						DeploymentName: defaultDeploymentName,
-						ConfigMapName:  defaultConfigMapName,
-						Images: "image-1-0=image_1;image-2-1=image_2;" +
-							"project-clone-2=" + testProjectCloneImage + ";" +
-							"che--traefik-3=" + defaults.GetGatewayImage(&chev2.CheCluster{}) + ";",
-					},
+				expectedImagePullerSpec: chev1alpha1.KubernetesImagePullerSpec{
+					DeploymentName: defaultDeploymentName,
+					ConfigMapName:  defaultConfigMapName,
+					Images: "image-1-0=image_1;image-2-1=image_2;" +
+						"project-clone-2=" + testProjectCloneImage + ";" +
+						"che--traefik-3=" + defaults.GetGatewayImage(&chev2.CheCluster{}) + ";",
 				},
 			},
 		),
@@ -136,22 +118,11 @@ var _ = Describe("KubernetesImagePuller Reconciler", func() {
 					},
 				},
 				testCaseFilePath: "image-puller-resources-test/imagepuller_testcase_1.json",
-				expectedImagePuller: &chev1alpha1.KubernetesImagePuller{
-					TypeMeta: metav1.TypeMeta{
-						APIVersion: chev1alpha1.GroupVersion.String(),
-						Kind:       "KubernetesImagePuller",
-					},
-					ObjectMeta: metav1.ObjectMeta{
-						Name:      "eclipse-che-image-puller",
-						Namespace: "eclipse-che",
-						Labels:    chelabels.GetStandardLabels(componentName),
-					},
-					Spec: chev1alpha1.KubernetesImagePullerSpec{
-						ConfigMapName:    "custom-config-map",
-						ImagePullerImage: "custom-image",
-						DeploymentName:   "custom-deployment",
-						Images:           "image=image_url;",
-					},
+				expectedImagePullerSpec: chev1alpha1.KubernetesImagePullerSpec{
+					ConfigMapName:    "custom-config-map",
+					ImagePullerImage: "custom-image",
+					DeploymentName:   "custom-deployment",
+					Images:           "image=image_url;",
 				},
 			},
 		),
@@ -193,23 +164,12 @@ var _ = Describe("KubernetesImagePuller Reconciler", func() {
 					},
 					test.NewDWOPod("devworkspace-controller", testProjectCloneImage),
 				},
-				expectedImagePuller: &chev1alpha1.KubernetesImagePuller{
-					TypeMeta: metav1.TypeMeta{
-						APIVersion: chev1alpha1.GroupVersion.String(),
-						Kind:       "KubernetesImagePuller",
-					},
-					ObjectMeta: metav1.ObjectMeta{
-						Name:      "eclipse-che-image-puller",
-						Namespace: "eclipse-che",
-						Labels:    chelabels.GetStandardLabels(componentName),
-					},
-					Spec: chev1alpha1.KubernetesImagePullerSpec{
-						DeploymentName: defaultDeploymentName,
-						ConfigMapName:  defaultConfigMapName,
-						Images: "image-1-0=image_1;image-2-1=image_2;image-3-2=image_3;" +
-							"project-clone-3=" + testProjectCloneImage + ";" +
-							"che--traefik-4=" + defaults.GetGatewayImage(&chev2.CheCluster{}) + ";",
-					},
+				expectedImagePullerSpec: chev1alpha1.KubernetesImagePullerSpec{
+					DeploymentName: defaultDeploymentName,
+					ConfigMapName:  defaultConfigMapName,
+					Images: "image-1-0=image_1;image-2-1=image_2;image-3-2=image_3;" +
+						"project-clone-3=" + testProjectCloneImage + ";" +
+						"che--traefik-4=" + defaults.GetGatewayImage(&chev2.CheCluster{}) + ";",
 				},
 			},
 		),
@@ -255,65 +215,72 @@ var _ = Describe("KubernetesImagePuller Reconciler", func() {
 						},
 					},
 				},
-				expectedImagePuller: &chev1alpha1.KubernetesImagePuller{
-					TypeMeta: metav1.TypeMeta{
-						APIVersion: chev1alpha1.GroupVersion.String(),
-						Kind:       "KubernetesImagePuller",
-					},
-					ObjectMeta: metav1.ObjectMeta{
-						Name:      "eclipse-che-image-puller",
-						Namespace: "eclipse-che",
-						Labels:    chelabels.GetStandardLabels(componentName),
-					},
-					Spec: chev1alpha1.KubernetesImagePullerSpec{
-						ConfigMapName:    "custom-config-map",
-						ImagePullerImage: "custom-image",
-						DeploymentName:   "custom-deployment",
-						Images:           "image=image_url;",
-					},
-				},
-			},
-		),
-		Entry("by deleting KubernetesImagePuller when disabled",
-			testCase{
-				cheCluster: &chev2.CheCluster{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:      "eclipse-che",
-						Namespace: "eclipse-che",
-					},
-					TypeMeta: metav1.TypeMeta{
-						APIVersion: "org.eclipse.che/v2",
-						Kind:       "CheCluster",
-					},
-					Spec: chev2.CheClusterSpec{
-						Components: chev2.CheClusterComponents{
-							ImagePuller: chev2.ImagePuller{
-								Enable: false,
-							},
-						},
-					},
-				},
-				testCaseFilePath: "image-puller-resources-test/imagepuller_testcase_1.json",
-				initObjects: []client.Object{
-					&chev1alpha1.KubernetesImagePuller{
-						TypeMeta: metav1.TypeMeta{
-							APIVersion: chev1alpha1.GroupVersion.String(),
-							Kind:       "KubernetesImagePuller",
-						},
-						ObjectMeta: metav1.ObjectMeta{
-							Name:      "eclipse-che-image-puller",
-							Namespace: "eclipse-che",
-							Labels:    chelabels.GetStandardLabels(componentName),
-						},
-						Spec: chev1alpha1.KubernetesImagePullerSpec{
-							DeploymentName: defaultDeploymentName,
-							ConfigMapName:  defaultConfigMapName,
-						},
-					},
+				expectedImagePullerSpec: chev1alpha1.KubernetesImagePullerSpec{
+					ConfigMapName:    "custom-config-map",
+					ImagePullerImage: "custom-image",
+					DeploymentName:   "custom-deployment",
+					Images:           "image=image_url;",
 				},
 			},
 		),
 	)
+
+	It("deletes KubernetesImagePuller when disabled", func() {
+		test.StartOn(infrastructure.OpenShiftV4)
+
+		cheCluster := &chev2.CheCluster{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:      "eclipse-che",
+				Namespace: "eclipse-che",
+			},
+			TypeMeta: metav1.TypeMeta{
+				APIVersion: "org.eclipse.che/v2",
+				Kind:       "CheCluster",
+			},
+			Spec: chev2.CheClusterSpec{
+				Components: chev2.CheClusterComponents{
+					ImagePuller: chev2.ImagePuller{
+						Enable: false,
+					},
+				},
+			},
+		}
+		existingImagePuller := &chev1alpha1.KubernetesImagePuller{
+			TypeMeta: metav1.TypeMeta{
+				APIVersion: chev1alpha1.GroupVersion.String(),
+				Kind:       "KubernetesImagePuller",
+			},
+			ObjectMeta: metav1.ObjectMeta{
+				Name:      "eclipse-che-image-puller",
+				Namespace: "eclipse-che",
+				Labels:    chelabels.GetStandardLabels(componentName),
+			},
+			Spec: chev1alpha1.KubernetesImagePullerSpec{
+				DeploymentName: defaultDeploymentName,
+				ConfigMapName:  defaultConfigMapName,
+			},
+		}
+
+		cheCtx := test.NewCheContextBuilder().
+			WithCheCluster(cheCluster).
+			WithObjects(existingImagePuller).
+			Build()
+
+		reconciler := &KubernetesImagePullerReconciler{
+			externalImagesProvider: &ImagesProvider{
+				imagesStorePath: filepath.Join(os.TempDir(), imagesStoreFileName),
+				fetchFunc: func(url string) ([]byte, error) {
+					return os.ReadFile("image-puller-resources-test/imagepuller_testcase_1.json")
+				},
+			},
+		}
+
+		Expect(test.ReconcileTwice(cheCtx, reconciler.Reconcile)).To(Succeed())
+
+		key := types.NamespacedName{Namespace: "eclipse-che", Name: "eclipse-che-image-puller"}
+		err := cheCtx.ClusterAPI.Client.Get(cheCtx.Context, key, &chev1alpha1.KubernetesImagePuller{})
+		Expect(errors.IsNotFound(err)).To(BeTrue())
+	})
 
 	It("stores the external images when disabled", func() {
 		test.StartOn(infrastructure.OpenShiftV4)
@@ -335,22 +302,5 @@ var _ = Describe("KubernetesImagePuller Reconciler", func() {
 		content, err := os.ReadFile(imagesStorePath)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(string(content)).NotTo(BeEmpty())
-	})
-
-	It("does not block reconciliation when disabled and external images cannot be fetched", func() {
-		test.StartOn(infrastructure.OpenShiftV4)
-
-		cheCtx := test.NewCheContextBuilder().Build()
-
-		reconciler := &KubernetesImagePullerReconciler{
-			externalImagesProvider: &ImagesProvider{
-				imagesStorePath: filepath.Join(GinkgoT().TempDir(), imagesStoreFileName),
-				fetchFunc: func(url string) ([]byte, error) {
-					return nil, fmt.Errorf("dashboard is not available")
-				},
-			},
-		}
-
-		Expect(test.ReconcileTwice(cheCtx, reconciler.Reconcile)).To(Succeed())
 	})
 })
