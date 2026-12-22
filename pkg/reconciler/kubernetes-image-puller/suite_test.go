@@ -17,18 +17,9 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
-
-	"github.com/eclipse-che/che-operator/pkg/common/infrastructure"
-	"github.com/eclipse-che/che-operator/pkg/common/test"
 )
 
 func TestKubernetesImagePuller(t *testing.T) {
-	// Initialize operator defaults so that entry arguments computed during
-	// spec tree construction (e.g. the default gateway image) can resolve them.
-	// This does not replace the fake clusterapi clients; each spec still calls
-	// test.StartOn to reset them.
-	test.InitializeDefaults(infrastructure.OpenShiftV4)
-
 	RegisterFailHandler(Fail)
 	RunSpecs(t, "KubernetesImagePuller Reconciler Suite")
 }

@@ -26,6 +26,7 @@ var KubernetesImagePuller = &kubernetesImagePullerHandler{
 	allowForceRecreate: false,
 	diff: cmp.Options{
 		cmpopts.IgnoreFields(chev1alpha1.KubernetesImagePuller{}, "TypeMeta", "Status"),
+		// the default is set by Kubernetes Image Puller operator
 		cmpopts.IgnoreFields(chev1alpha1.KubernetesImagePullerSpec{}, "ImagePullerImage"),
 	},
 }

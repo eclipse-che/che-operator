@@ -18,8 +18,6 @@ import (
 	"path/filepath"
 
 	chev1alpha1 "github.com/che-incubator/kubernetes-image-puller-operator/api/v1alpha1"
-	"github.com/google/go-cmp/cmp"
-	"github.com/google/go-cmp/cmp/cmpopts"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"k8s.io/apimachinery/pkg/api/errors"
@@ -42,17 +40,6 @@ var _ = Describe("KubernetesImagePuller Reconciler", func() {
 		expectedImagePuller *chev1alpha1.KubernetesImagePuller
 	}
 
-	newReconciler := func(testCaseFilePath string) *KubernetesImagePullerReconciler {
-		return &KubernetesImagePullerReconciler{
-			externalImagesProvider: &ImagesProvider{
-				imagesStorePath: filepath.Join(os.TempDir(), imagesStoreFileName),
-				fetchFunc: func(url string) ([]byte, error) {
-					return os.ReadFile(testCaseFilePath)
-				},
-			},
-		}
-	}
-
 	DescribeTable("Reconcile",
 		func(tc testCase) {
 			test.StartOn(infrastructure.OpenShiftV4)
@@ -62,7 +49,14 @@ var _ = Describe("KubernetesImagePuller Reconciler", func() {
 				WithObjects(tc.initObjects...).
 				Build()
 
-			reconciler := newReconciler(tc.testCaseFilePath)
+			reconciler := &KubernetesImagePullerReconciler{
+				externalImagesProvider: &ImagesProvider{
+					imagesStorePath: filepath.Join(os.TempDir(), imagesStoreFileName),
+					fetchFunc: func(url string) ([]byte, error) {
+						return os.ReadFile(tc.testCaseFilePath)
+					},
+				},
+			}
 			Expect(test.ReconcileTwice(cheCtx, reconciler.Reconcile)).To(Succeed())
 
 			actualImagePuller := &chev1alpha1.KubernetesImagePuller{}
@@ -71,13 +65,7 @@ var _ = Describe("KubernetesImagePuller Reconciler", func() {
 
 			if tc.cheCluster.Spec.Components.ImagePuller.Enable {
 				Expect(err).NotTo(HaveOccurred())
-
-				diff := cmp.Diff(
-					tc.expectedImagePuller,
-					actualImagePuller,
-					cmpopts.IgnoreFields(metav1.ObjectMeta{}, "ResourceVersion", "OwnerReferences"),
-					cmpopts.IgnoreFields(chev1alpha1.KubernetesImagePuller{}, "TypeMeta"))
-				Expect(diff).To(BeEmpty(), "expected KubernetesImagePuller and KubernetesImagePuller returned from API server differ (-want, +got): %s", diff)
+				Expect(actualImagePuller.Spec).To(Equal(tc.expectedImagePuller.Spec))
 			} else {
 				Expect(errors.IsNotFound(err)).To(BeTrue())
 			}

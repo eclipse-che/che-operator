@@ -13,11 +13,12 @@
 package kubernetesimagepuller
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
+	"github.com/eclipse-che/che-operator/pkg/common/cheerrors"
 	"github.com/eclipse-che/che-operator/pkg/common/chelabels"
 	"github.com/eclipse-che/che-operator/pkg/common/chetypes"
 	"github.com/eclipse-che/che-operator/pkg/common/infrastructure"
@@ -57,14 +58,30 @@ func NewReconciler() *KubernetesImagePullerReconciler {
 }
 
 func (r *KubernetesImagePullerReconciler) Reconcile(cheCtx *chetypes.CheContext) (reconcile.Result, bool, error) {
+	images, err := r.getImagesProvider().Get(cheCtx)
+	if err != nil {
+		// Previously, failures to get external images didn't block reconciliation.
+		// Actually it should not happen, because all requests go to dashboard service (not external url).
+		// Added a workaround env var to ignore failures in case of any possible issues.
+		ignoreGetExternalImagesFailures := os.Getenv("CHE_OPERATOR__GET_EXTERNAL_IMAGES__IGNORE_FAILURES")
+		if ignoreGetExternalImagesFailures == "true" {
+			logger.Error(err, "Failed to get external images")
+		} else {
+			return reconcile.Result{}, false, err
+		}
+	}
+
 	if cheCtx.CheCluster.Spec.Components.ImagePuller.Enable {
 		if !infrastructure.IsKubernetesImagePullerEnabled(cheCtx.ClusterAPI.DiscoveryClient) {
 			return reconcile.Result{},
 				false,
-				errors.New("kubernetesImagePuller is not installed, in order to enable the property admin should install the operator first")
+				&cheerrors.NotReadyError{
+					Message:      "kubernetesImagePuller operator is not installed, in order to enable the property admin should install the operator first",
+					RequeueAfter: 10 * time.Second,
+				}
 		}
 
-		if err := r.syncAll(cheCtx); err != nil {
+		if err := r.syncAll(cheCtx, images); err != nil {
 			return reconcile.Result{},
 				false,
 				fmt.Errorf("failed to reconcile KubernetesImagePuller: %w", err)
@@ -73,14 +90,7 @@ func (r *KubernetesImagePullerReconciler) Reconcile(cheCtx *chetypes.CheContext)
 		return reconcile.Result{}, true, nil
 	}
 
-	// The default images are collected even when the Image Puller is disabled, because the provider
-	// stores them in /tmp/external_images.txt, and admins read that file to review the images
-	// before enabling the Image Puller. A failure must not block the reconciliation here.
-	if _, err := r.getImagesProvider().Get(cheCtx); err != nil {
-		logger.Error(err, "failed to get external images")
-	}
-
-	err := r.deleteAll(cheCtx)
+	err = r.deleteAll(cheCtx)
 	return reconcile.Result{}, err == nil, err
 }
 
@@ -96,20 +106,7 @@ func (r *KubernetesImagePullerReconciler) deleteAll(cheCtx *chetypes.CheContext)
 	return resources.KubernetesImagePuller.Delete(cheCtx, getResourceName(cheCtx), cheCtx.CheCluster.Namespace)
 }
 
-func (r *KubernetesImagePullerReconciler) syncAll(cheCtx *chetypes.CheContext) error {
-	externalImages, err := r.getImagesProvider().Get(cheCtx)
-	if err != nil {
-		// Previously, failures to get external images didn't block reconciliation.
-		// Actually it should not happen, because all requests go to dashboard service (not external url).
-		// Added a workaround env var to ignore failures in case of any possible issues.
-		ignoreGetExternalImagesFailures := os.Getenv("CHE_OPERATOR__GET_EXTERNAL_IMAGES__IGNORE_FAILURES")
-		if ignoreGetExternalImagesFailures == "true" {
-			logger.Error(err, "Failed to get external images")
-		} else {
-			return err
-		}
-	}
-
+func (r *KubernetesImagePullerReconciler) syncAll(cheCtx *chetypes.CheContext, images []string) error {
 	kip := &chev1alpha1.KubernetesImagePuller{
 		TypeMeta: metav1.TypeMeta{
 			Kind:       "KubernetesImagePuller",
@@ -128,7 +125,7 @@ func (r *KubernetesImagePullerReconciler) syncAll(cheCtx *chetypes.CheContext) e
 	kip.Spec.ConfigMapName = utils.ValueOrDef(kip.Spec.ConfigMapName, defaultConfigMapName)
 	kip.Spec.DeploymentName = utils.ValueOrDef(kip.Spec.DeploymentName, defaultDeploymentName)
 	if strings.TrimSpace(kip.Spec.Images) == "" {
-		kip.Spec.Images = convertToSpecField(externalImages)
+		kip.Spec.Images = convertToSpecField(images)
 	}
 
 	return resources.KubernetesImagePuller.Sync(cheCtx, kip)
