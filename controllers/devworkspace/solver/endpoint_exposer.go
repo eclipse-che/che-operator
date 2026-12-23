@@ -23,7 +23,6 @@ import (
 	"github.com/eclipse-che/che-operator/controllers/devworkspace/defaults"
 	"github.com/eclipse-che/che-operator/pkg/common/constants"
 	"github.com/eclipse-che/che-operator/pkg/common/utils"
-	"github.com/eclipse-che/che-operator/pkg/deploy"
 	routev1 "github.com/openshift/api/route/v1"
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
@@ -239,7 +238,7 @@ func (e *IngressExposer) getIngressForService(
 		if len(cheCluster.Spec.Networking.Annotations) > 0 {
 			maps.Copy(annotations, cheCluster.Spec.Networking.Annotations)
 		} else {
-			maps.Copy(annotations, deploy.DefaultIngressAnnotations)
+			maps.Copy(annotations, constants.DefaultIngressAnnotations)
 		}
 	}
 
