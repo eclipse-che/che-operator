@@ -39,12 +39,12 @@ var _ = Describe("CollectAndCacheImages", func() {
 		expectedImages   []string
 	}
 
-	newImagesProvider := func(cheCtx *chetypes.CheContext, tc testCase) *ImagesProvider {
+	newImagesProvider := func(cheCtx *chetypes.CheContext, tc testCase, tempDir string) *ImagesProvider {
 		editorsURL := getEditorsURL(cheCtx)
 		samplesURL := getSamplesURL(cheCtx)
 
 		return &ImagesProvider{
-			imagesStorePath: filepath.Join(GinkgoT().TempDir(), imagesStoreFileName),
+			imagesStorePath: filepath.Join(tempDir, imagesStoreFileName),
 			fetchFunc: func(url string) ([]byte, error) {
 				switch url {
 				case editorsURL:
@@ -66,14 +66,16 @@ var _ = Describe("CollectAndCacheImages", func() {
 		func(tc testCase) {
 			test.StartOn(infrastructure.OpenShiftV4)
 
+			tempDir := GinkgoT().TempDir()
+
 			cheCtx := test.NewCheContextBuilder().WithObjects(tc.initObjects...).Build()
 			cheCtx.CheCluster.Spec.DevEnvironments.GatewayContainer = tc.gatewayContainer
 
-			images, err := newImagesProvider(cheCtx, tc).CollectAndCacheImages(cheCtx)
+			images, err := newImagesProvider(cheCtx, tc, tempDir).CollectAndCacheImages(cheCtx)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(images).To(Equal(tc.expectedImages))
 
-			data, err := os.ReadFile(filepath.Join(GinkgoT().TempDir(), imagesStoreFileName))
+			data, err := os.ReadFile(filepath.Join(tempDir, imagesStoreFileName))
 			Expect(err).NotTo(HaveOccurred())
 			Expect(string(data)).To(Equal(strings.Join(tc.expectedImages, "\n")))
 		},
