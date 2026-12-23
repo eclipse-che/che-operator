@@ -23,7 +23,6 @@ import (
 	"github.com/eclipse-che/che-operator/pkg/common/infrastructure"
 	defaults "github.com/eclipse-che/che-operator/pkg/common/operator-defaults"
 	"github.com/eclipse-che/che-operator/pkg/common/utils"
-	"github.com/eclipse-che/che-operator/pkg/deploy"
 	"github.com/eclipse-che/che-operator/pkg/deploy/tls"
 	"github.com/eclipse-che/che-operator/pkg/provision/resources"
 	configv1 "github.com/openshift/api/config/v1"
@@ -235,7 +234,7 @@ func (r *DashboardReconciler) collectEnvVar(cheCtx *chetypes.CheContext) ([]core
 		},
 		corev1.EnvVar{
 			Name:  "CHE_INTERNAL_URL",
-			Value: fmt.Sprintf("http://%s.%s.svc:8080/api", deploy.CheServiceName, cheCtx.CheCluster.Namespace),
+			Value: fmt.Sprintf("http://%s.%s.svc:8080/api", constants.CheServiceName, cheCtx.CheCluster.Namespace),
 		},
 	)
 

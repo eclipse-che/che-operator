@@ -16,6 +16,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"os"
+	"reflect"
 
 	"github.com/eclipse-che/che-operator/pkg/common/infrastructure"
 	"github.com/eclipse-che/che-operator/pkg/provision/resources"
@@ -67,6 +68,14 @@ var (
 	roleBindingDiffOpts    = cmpopts.IgnoreFields(rbac.RoleBinding{}, "TypeMeta", "ObjectMeta")
 	configMapDiffOpts      = cmpopts.IgnoreFields(corev1.ConfigMap{}, "TypeMeta", "ObjectMeta")
 	secretDiffOpts         = cmpopts.IgnoreFields(corev1.Secret{}, "TypeMeta", "ObjectMeta")
+
+	serviceDefaultDiffOpts = cmp.Options{
+		cmpopts.IgnoreFields(corev1.Service{}, "TypeMeta", "ObjectMeta"),
+		cmp.Comparer(func(x, y corev1.ServiceSpec) bool {
+			return cmp.Equal(x.Ports, y.Ports, cmpopts.IgnoreFields(corev1.ServicePort{}, "TargetPort", "NodePort")) &&
+				reflect.DeepEqual(x.Selector, y.Selector)
+		}),
+	}
 )
 
 type GatewayReconciler struct {
@@ -179,7 +188,7 @@ func syncAll(
 	}
 
 	service := getGatewayServiceSpec(instance)
-	if err := syncGatewayObject(cheCtx, &service, deploy.ServiceDefaultDiffOpts); err != nil {
+	if err := syncGatewayObject(cheCtx, &service, serviceDefaultDiffOpts); err != nil {
 		return false, err
 	}
 
@@ -255,7 +264,7 @@ func getGatewayServerConfigSpec(cheCtx *chetypes.CheContext) (*corev1.ConfigMap,
 		serverComponentName,
 		"PathPrefix(`/api`) || PathPrefix(`/swagger`) || PathPrefix(`/_app`)",
 		10,
-		"http://"+deploy.CheServiceName+":8080",
+		"http://"+constants.CheServiceName+":8080",
 		[]string{})
 
 	if cheCtx.CheCluster.IsAccessTokenConfigured() {
