@@ -31086,8 +31086,6 @@ rules:
   - delete
   - get
   - update
-  - list
-  - watch
 - apiGroups:
   - agents.x-k8s.io
   resources:

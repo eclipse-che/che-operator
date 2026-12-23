@@ -35,6 +35,15 @@ import (
 
 const imagesStoreFileName = "external_images.txt"
 
+// httpClient is shared across requests, so keep-alive connections to the dashboard are reused
+// and idle ones are closed after IdleConnTimeout.
+var httpClient = &http.Client{
+	Transport: &http.Transport{
+		IdleConnTimeout: 30 * time.Second,
+	},
+	Timeout: 5 * time.Second,
+}
+
 type ImagesProvider struct {
 	// Path to store retrieved external images
 	imagesStorePath string
@@ -281,17 +290,12 @@ func getSamplesURL(cheCtx *chetypes.CheContext) string {
 }
 
 func httpGet(url string) ([]byte, error) {
-	client := &http.Client{
-		Transport: &http.Transport{},
-		Timeout:   time.Second * 5,
-	}
-
 	request, err := http.NewRequest("GET", url, nil)
 	if err != nil {
 		return []byte{}, err
 	}
 
-	response, err := client.Do(request)
+	response, err := httpClient.Do(request)
 	if err != nil {
 		return []byte{}, err
 	}

@@ -190,6 +190,15 @@ func main() {
 		LeaseDuration:                 &leaseDuration,
 		RenewDeadline:                 &renewDeadline,
 		NewCache:                      cacheFunction,
+		Client: client.Options{
+			Cache: &client.CacheOptions{
+				// KubernetesImagePuller CRD may be absent or installed after the operator starts, so it cannot
+				// be added to the cache's ByObject selectors in getCacheFunc: cache.New resolves their REST
+				// mappings at startup and would fail without the CRD.
+				// Read it directly from the API server instead of starting an unfiltered cluster-wide informer.
+				DisableFor: []client.Object{&kubernetesimagepullerv1alpha1.KubernetesImagePuller{}},
+			},
+		},
 
 		// NOTE: We CANNOT limit the manager to a single namespace, because that would limit the
 		// devworkspace routing reconciler to a single namespace, which would make it totally unusable.
