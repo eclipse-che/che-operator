@@ -242,7 +242,6 @@ rules:
   - delete
   - get
   - update
-  - list
 - apiGroups:
   - agents.x-k8s.io
   resources:

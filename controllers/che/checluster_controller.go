@@ -30,6 +30,7 @@ import (
 	"github.com/eclipse-che/che-operator/pkg/reconciler/dashboard"
 	dwonamespace "github.com/eclipse-che/che-operator/pkg/reconciler/dwo-namespace"
 	editorsdefinitions "github.com/eclipse-che/che-operator/pkg/reconciler/editors-definitions"
+	kubernetesimagepuller "github.com/eclipse-che/che-operator/pkg/reconciler/kubernetes-image-puller"
 	"github.com/eclipse-che/che-operator/pkg/reconciler/labelbackfill"
 	"github.com/eclipse-che/che-operator/pkg/reconciler/networkpolicy"
 	"github.com/eclipse-che/che-operator/pkg/reconciler/oauthclient"
@@ -47,12 +48,10 @@ import (
 
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
-	"github.com/eclipse-che/che-operator/pkg/deploy/devworkspace"
-	imagepuller "github.com/eclipse-che/che-operator/pkg/deploy/image-puller"
-
 	"github.com/eclipse-che/che-operator/pkg/common/chetypes"
 	"github.com/eclipse-che/che-operator/pkg/common/infrastructure"
 	"github.com/eclipse-che/che-operator/pkg/common/utils"
+	"github.com/eclipse-che/che-operator/pkg/deploy/devworkspace"
 	"github.com/eclipse-che/che-operator/pkg/deploy/gateway"
 	"github.com/eclipse-che/che-operator/pkg/deploy/openvsx"
 	openvsxdatabase "github.com/eclipse-che/che-operator/pkg/deploy/openvsx/openvsx-database"
@@ -121,7 +120,7 @@ func NewReconciler(namespace string) *CheClusterReconciler {
 	reconcilerManager.AddReconciler(dashboard.NewReconciler())
 	reconcilerManager.AddReconciler(gateway.NewGatewayReconciler())
 	reconcilerManager.AddReconciler(server.NewCheServerReconciler())
-	reconcilerManager.AddReconciler(imagepuller.NewImagePuller())
+	reconcilerManager.AddReconciler(kubernetesimagepuller.NewReconciler())
 
 	if infrastructure.IsOpenShift() {
 		reconcilerManager.AddReconciler(containercapabilities.NewReconciler())

@@ -82,7 +82,7 @@ import (
 	operatorsv1alpha1 "github.com/operator-framework/api/pkg/operators/v1alpha1"
 	packagesv1 "github.com/operator-framework/operator-lifecycle-manager/pkg/package-server/apis/operators/v1"
 
-	imagepullerapi "github.com/che-incubator/kubernetes-image-puller-operator/api/v1alpha1"
+	kubernetesimagepullerv1alpha1 "github.com/che-incubator/kubernetes-image-puller-operator/api/v1alpha1"
 	projectv1 "github.com/openshift/api/project/v1"
 	routev1 "github.com/openshift/api/route/v1"
 	appsv1 "k8s.io/api/apps/v1"
@@ -190,6 +190,15 @@ func main() {
 		LeaseDuration:                 &leaseDuration,
 		RenewDeadline:                 &renewDeadline,
 		NewCache:                      cacheFunction,
+		Client: client.Options{
+			Cache: &client.CacheOptions{
+				// KubernetesImagePuller CRD may be absent or installed after the operator starts, so it cannot
+				// be added to the cache's ByObject selectors in getCacheFunc: cache.New resolves their REST
+				// mappings at startup and would fail without the CRD.
+				// Read it directly from the API server instead of starting an unfiltered cluster-wide informer.
+				DisableFor: []client.Object{&kubernetesimagepullerv1alpha1.KubernetesImagePuller{}},
+			},
+		},
 
 		// NOTE: We CANNOT limit the manager to a single namespace, because that would limit the
 		// devworkspace routing reconciler to a single namespace, which would make it totally unusable.
@@ -433,7 +442,7 @@ func registerSchemes() {
 	utilruntime.Must(admissionregistrationv1.AddToScheme(scheme))
 	utilruntime.Must(rbacv1.AddToScheme(scheme))
 
-	utilruntime.Must(imagepullerapi.AddToScheme(scheme))
+	utilruntime.Must(kubernetesimagepullerv1alpha1.AddToScheme(scheme))
 	utilruntime.Must(packagesv1.AddToScheme(scheme))
 	utilruntime.Must(operatorsv1alpha1.AddToScheme(scheme))
 	utilruntime.Must(operatorsv1.AddToScheme(scheme))
