@@ -33,7 +33,6 @@ import (
 	networking "k8s.io/api/networking/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
-	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 )
 
@@ -55,8 +54,6 @@ func (r *EndpointReconciler) Reconcile(cheCtx *chetypes.CheContext) (reconcile.R
 			false,
 			fmt.Errorf("failed to reconcile Endpoint: %w", err)
 	}
-
-	//cheCtx.CheHost = cheHost
 
 	return reconcile.Result{}, true, nil
 }
@@ -146,6 +143,7 @@ func (r *EndpointReconciler) syncRoute(cheCtx *chetypes.CheContext) error {
 	return nil
 }
 
+
 func (r *EndpointReconciler) syncIngress(cheCtx *chetypes.CheContext) error {
 	ingress := r.buildIngress(cheCtx)
 	if err := resources.Ingress.Sync(cheCtx, ingress); err != nil {
@@ -186,10 +184,10 @@ func (r *EndpointReconciler) buildRoute(cheCtx *chetypes.CheContext) (*routev1.R
 		Spec: routev1.RouteSpec{
 			To: routev1.RouteTargetReference{
 				Kind:   "Service",
-				Name:   constants.CheServiceName,
+				Name:   gateway.GatewayServiceName,
 				Weight: new(int32(100)),
 			},
-			Path: gateway.GatewayServiceName,
+			Path: "/",
 			Port: &routev1.RoutePort{
 				TargetPort: intstr.FromInt32(constants.DefaultServerPort),
 			},
@@ -270,7 +268,7 @@ func (r *EndpointReconciler) buildIngress(cheCtx *chetypes.CheContext) *networki
 
 		// Set bigger proxy buffer size to prevent 502 auth error.
 		annotations["nginx.ingress.kubernetes.io/proxy-buffer-size"] = "16k"
-		annotations["nginx.org/websocket-services"] = constants.CheServiceName
+		annotations["nginx.org/websocket-services"] = gateway.GatewayServiceName
 	}
 
 	ingressClassName := utils.ValueOrDef(
@@ -293,7 +291,7 @@ func (r *EndpointReconciler) buildIngress(cheCtx *chetypes.CheContext) *networki
 			Annotations: annotations,
 		},
 		Spec: networking.IngressSpec{
-			IngressClassName: ptr.To(ingressClassName),
+			IngressClassName: new(ingressClassName),
 			Rules: []networking.IngressRule{
 				{
 					Host: host,
@@ -303,7 +301,7 @@ func (r *EndpointReconciler) buildIngress(cheCtx *chetypes.CheContext) *networki
 								{
 									Backend: networking.IngressBackend{
 										Service: &networking.IngressServiceBackend{
-											Name: constants.CheServiceName,
+											Name: gateway.GatewayServiceName,
 											Port: networking.ServiceBackendPort{
 												Number: constants.DefaultServerPort,
 											},
