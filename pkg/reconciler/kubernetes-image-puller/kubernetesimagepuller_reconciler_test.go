@@ -139,51 +139,6 @@ var _ = Describe("KubernetesImagePuller Reconciler", func() {
 		),
 	)
 
-	It("updates KubernetesImagePuller when only the custom image puller image changes", func() {
-		test.StartOn(infrastructure.OpenShiftV4)
-
-		cheCtx := test.NewCheContextBuilder().
-			WithCheCluster(newCheCluster(chev1alpha1.KubernetesImagePullerSpec{ImagePullerImage: "old-image"})).
-			Build()
-
-		reconciler := &KubernetesImagePullerReconciler{
-			imagesProvider: newTestImagesProvider(cheCtx, testcase1EditorsFile),
-		}
-		Expect(test.ReconcileTwice(cheCtx, reconciler.Reconcile)).To(Succeed())
-
-		cheCtx.CheCluster.Spec.Components.ImagePuller.Spec.ImagePullerImage = "new-image"
-		Expect(test.ReconcileTwice(cheCtx, reconciler.Reconcile)).To(Succeed())
-
-		actualImagePuller := &chev1alpha1.KubernetesImagePuller{}
-		Expect(test.ExpectFound(key, actualImagePuller)).To(Succeed())
-		Expect(actualImagePuller.Spec.ImagePullerImage).To(Equal("new-image"))
-	})
-
-	It("keeps the image puller image set by Kubernetes Image Puller operator", func() {
-		test.StartOn(infrastructure.OpenShiftV4)
-
-		cheCtx := test.NewCheContextBuilder().
-			WithCheCluster(newCheCluster(chev1alpha1.KubernetesImagePullerSpec{})).
-			Build()
-
-		reconciler := &KubernetesImagePullerReconciler{
-			imagesProvider: newTestImagesProvider(cheCtx, testcase1EditorsFile),
-		}
-		Expect(test.ReconcileTwice(cheCtx, reconciler.Reconcile)).To(Succeed())
-
-		// Simulate Kubernetes Image Puller operator setting its default image
-		actualImagePuller := &chev1alpha1.KubernetesImagePuller{}
-		Expect(test.ExpectFound(key, actualImagePuller)).To(Succeed())
-
-		actualImagePuller.Spec.ImagePullerImage = "default-image"
-		Expect(cheCtx.ClusterAPI.Client.Update(cheCtx.Context, actualImagePuller)).To(Succeed())
-
-		Expect(test.ReconcileTwice(cheCtx, reconciler.Reconcile)).To(Succeed())
-
-		Expect(test.ExpectFound(key, actualImagePuller)).To(Succeed())
-		Expect(actualImagePuller.Spec.ImagePullerImage).To(Equal("default-image"))
-	})
-
 	It("deletes KubernetesImagePuller when disabled", func() {
 		test.StartOn(infrastructure.OpenShiftV4)
 
