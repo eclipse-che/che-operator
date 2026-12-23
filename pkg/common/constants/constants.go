@@ -158,7 +158,6 @@ const (
 	GatewayAuthenticationContainerName = "oauth-proxy"
 	GatewayAuthorizationContainerName  = "kube-rbac-proxy"
 	CheCABundle                        = "ca-bundle"
-	MetricsComponentName               = "metrics"
 	WorkspacesNamespaceComponentName   = "workspaces-namespace"
 
 	// common
