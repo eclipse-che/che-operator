@@ -36,6 +36,8 @@ init() {
   CHE_DASHBOARD_IMAGE=$(yq -r '.spec.template.spec.containers[0].env[] | select(.name=="RELATED_IMAGE_dashboard") | .value' "${MANAGER_YAML}" | sed -e "s/\(.*:\).*/\1${RELEASE}/")
   CHE_PLUGIN_REGISTRY_IMAGE=$(yq -r '.spec.template.spec.containers[0].env[] | select(.name=="RELATED_IMAGE_plugin_registry") | .value' "${MANAGER_YAML}" | sed -e "s/\(.*:\).*/\1${RELEASE}/")
   CHE_GATEWAY_IMAGE=$(yq -r '.spec.template.spec.containers[0].env[] | select(.name=="RELATED_IMAGE_single_host_gateway_config_sidecar") | .value' "${MANAGER_YAML}" | sed -e "s/\(.*:\).*/\1${RELEASE}/")
+  CHE_DEFAULT_UDI_SOURCE=$(yq -r '.spec.template.spec.containers[0].env[] | select(.name=="CHE_DEFAULT_SPEC_DEVENVIRONMENTS_DEFAULTCOMPONENTS") | .value' "${MANAGER_YAML}" | yq -r '.[0].container.image')
+  CHE_DEFAULT_UDI_IMAGE=$(echo "${CHE_DEFAULT_UDI_SOURCE}" | sed -e "s/\(.*:\).*/\1${RELEASE}/")
 
   if [[ $# -lt 1 ]]; then usage; exit; fi
 
@@ -103,6 +105,11 @@ releaseManagerYaml() {
   yq -riY '(.spec.template.spec.containers[0].env[] | select(.name=="RELATED_IMAGE_dashboard") | .value) = "'${CHE_DASHBOARD_IMAGE}'"' "${MANAGER_YAML}"
   yq -riY '(.spec.template.spec.containers[0].env[] | select(.name=="RELATED_IMAGE_plugin_registry") | .value) = "'${CHE_PLUGIN_REGISTRY_IMAGE}'"' "${MANAGER_YAML}"
   yq -riY '(.spec.template.spec.containers[0].env[] | select(.name=="RELATED_IMAGE_single_host_gateway_config_sidecar") | .value) = "'${CHE_GATEWAY_IMAGE}'"' "${MANAGER_YAML}"
+
+  if [[ "${CHE_DEFAULT_UDI_SOURCE}" == *":latest" || "${CHE_DEFAULT_UDI_SOURCE}" == *":ubi9-latest" || "${CHE_DEFAULT_UDI_SOURCE}" == *":ubi10-latest" ]]; then
+    DEFAULT_COMPONENTS_UPDATED=$(yq -r '.spec.template.spec.containers[0].env[] | select(.name=="CHE_DEFAULT_SPEC_DEVENVIRONMENTS_DEFAULTCOMPONENTS") | .value' "${MANAGER_YAML}" | yq -c '.[0].container.image = "'"${CHE_DEFAULT_UDI_IMAGE}"'"')
+    yq -riY '(.spec.template.spec.containers[0].env[] | select(.name=="CHE_DEFAULT_SPEC_DEVENVIRONMENTS_DEFAULTCOMPONENTS") | .value) = "'"${DEFAULT_COMPONENTS_UPDATED//\"/\\\"}"'"' "${MANAGER_YAML}"
+  fi
 
   echo "[INFO] releaseManagerYaml :: Update editors definitions images"
   . "${OPERATOR_REPO}/build/scripts/release/editors-definitions.sh" update-manager-yaml \
