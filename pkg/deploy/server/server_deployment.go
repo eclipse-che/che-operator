@@ -264,12 +264,17 @@ func MountBitBucketOAuthConfig(cheCtx *chetypes.CheContext, deployment *appsv1.D
 }
 
 func MountGitHubOAuthConfig(cheCtx *chetypes.CheContext, deployment *appsv1.Deployment) error {
-	secrets, err := deploy.GetSecrets(cheCtx, map[string]string{
-		constants.KubernetesPartOfLabelKey:    constants.CheEclipseOrg,
-		constants.KubernetesComponentLabelKey: constants.OAuthScmConfiguration,
-	}, map[string]string{
-		constants.CheEclipseOrgOAuthScmServer: constants.GitHubOAuth,
-	})
+	secrets, err := resources.Secret.List(
+		cheCtx,
+		cheCtx.CheCluster.Namespace,
+		map[string]string{
+			constants.KubernetesPartOfLabelKey:    constants.CheEclipseOrg,
+			constants.KubernetesComponentLabelKey: constants.OAuthScmConfiguration,
+		},
+		map[string]string{
+			constants.CheEclipseOrgOAuthScmServer: constants.GitHubOAuth,
+		},
+	)
 
 	if err != nil {
 		return err
@@ -315,12 +320,14 @@ func MountAzureDevOpsOAuthConfig(cheCtx *chetypes.CheContext, deployment *appsv1
 }
 
 func MountGitLabOAuthConfig(cheCtx *chetypes.CheContext, deployment *appsv1.Deployment) error {
-	secrets, err := deploy.GetSecrets(cheCtx, map[string]string{
-		constants.KubernetesPartOfLabelKey:    constants.CheEclipseOrg,
-		constants.KubernetesComponentLabelKey: constants.OAuthScmConfiguration,
-	}, map[string]string{
-		constants.CheEclipseOrgOAuthScmServer: constants.GitlabOAuth,
-	})
+	secrets, err := resources.Secret.List(cheCtx,
+		cheCtx.CheCluster.Namespace,
+		map[string]string{
+			constants.KubernetesPartOfLabelKey:    constants.CheEclipseOrg,
+			constants.KubernetesComponentLabelKey: constants.OAuthScmConfiguration,
+		}, map[string]string{
+			constants.CheEclipseOrgOAuthScmServer: constants.GitlabOAuth,
+		})
 	if err != nil {
 		return err
 	}

@@ -43,7 +43,6 @@ import (
 
 	dwconstants "github.com/devfile/devworkspace-operator/pkg/constants"
 	chev2 "github.com/eclipse-che/che-operator/api/v2"
-	"github.com/eclipse-che/che-operator/pkg/deploy"
 	configv1 "github.com/openshift/api/config/v1"
 	projectv1 "github.com/openshift/api/project/v1"
 	"github.com/sirupsen/logrus"
@@ -387,7 +386,7 @@ func (r *CheUserNamespaceReconciler) reconcileSelfSignedCert(ctx context.Context
 	if err := r.clusterAPI.NonCachingClientWrapper.Sync(
 		ctx,
 		targetCert,
-		&clientwrapper.SyncOptions{DiffOpts: deploy.SecretDiffOpts},
+		&clientwrapper.SyncOptions{DiffOpts: diffs.Secret},
 	); err != nil {
 		return fmt.Errorf("failed to sync Secret %s/%s: %w", targetCert.Namespace, targetCert.Name, err)
 	}

@@ -25,7 +25,6 @@ var Ingress = &ingressHandler{
 	allowForceRecreate: true,
 	diff: cmp.Options{
 		cmpopts.IgnoreFields(networking.Ingress{}, "TypeMeta", "Status"),
-		cmpopts.IgnoreFields(networking.HTTPIngressPath{}, "PathType"),
 	},
 }
 
