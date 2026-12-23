@@ -26,7 +26,9 @@ var KubernetesImagePuller = &kubernetesImagePullerHandler{
 	allowForceRecreate: false,
 	diff: cmp.Options{
 		cmpopts.IgnoreFields(chev1alpha1.KubernetesImagePuller{}, "TypeMeta", "Status"),
-		// the default is set by Kubernetes Image Puller operator <= 1.1.1
+		// Kubernetes Image Puller operator <= 1.1.1 writes its default image into an empty field,
+		// so comparing it would revert that default on every reconcile.
+		// As a consequence, changing only spec.imagePullerImage is not propagated to an existing CR.
 		cmpopts.IgnoreFields(chev1alpha1.KubernetesImagePullerSpec{}, "ImagePullerImage"),
 	},
 }

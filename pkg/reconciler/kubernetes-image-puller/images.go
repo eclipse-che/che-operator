@@ -48,7 +48,7 @@ type ImagesProvider struct {
 	// Path to store retrieved external images
 	imagesStorePath string
 
-	// exposed for testing purpose only, func to get content by url
+	// fetchFunc fetches the content at url; tests replace it with a stub.
 	fetchFunc func(url string) ([]byte, error)
 }
 
