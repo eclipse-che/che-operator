@@ -22,6 +22,7 @@ import (
 	defaults "github.com/eclipse-che/che-operator/pkg/common/operator-defaults"
 	"github.com/eclipse-che/che-operator/pkg/common/test"
 	"github.com/eclipse-che/che-operator/pkg/deploy/openvsx"
+	"github.com/eclipse-che/che-operator/pkg/deploy/tls"
 	"github.com/stretchr/testify/assert"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -225,6 +226,78 @@ func TestExtensionAutoUpdateCronJobIncludesProxyEnv(t *testing.T) {
 	assert.Equal(t, cheCtx.Proxy.HttpProxy, envMap["HTTP_PROXY"])
 	assert.Equal(t, cheCtx.Proxy.HttpsProxy, envMap["HTTPS_PROXY"])
 	assert.Equal(t, cheCtx.Proxy.NoProxy, envMap["NO_PROXY"])
+}
+
+func TestExtensionAutoUpdateCronJobIncludesTrustedCAWhenPresent(t *testing.T) {
+	test.StartOn(infrastructure.OpenShiftV4)
+
+	caBundle := &corev1.ConfigMap{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      tls.CheMergedCABundleCertsCMName,
+			Namespace: "eclipse-che",
+		},
+		Data: map[string]string{
+			tls.MergedCABundleFile(): "-----BEGIN CERTIFICATE-----\nTEST\n-----END CERTIFICATE-----\n",
+		},
+	}
+
+	cheCtx := test.NewCheContextBuilder().WithCheCluster(
+		&chev2.CheCluster{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:      "eclipse-che",
+				Namespace: "eclipse-che",
+			},
+			Spec: chev2.CheClusterSpec{
+				Components: chev2.CheClusterComponents{
+					OpenVSXRegistry: chev2.OpenVSXRegistry{
+						Enable: ptr.To(true),
+						ExtensionAutoUpdate: &chev2.ExtensionAutoUpdate{
+							Enable: ptr.To(true),
+						},
+					},
+				},
+			},
+		},
+	).WithObjects(caBundle).Build()
+
+	reconciler := NewOpenVSXServerReconciler()
+	cronJob, err := reconciler.getExtensionUpdateCronJobSpec(cheCtx)
+	if !assert.NoError(t, err) {
+		return
+	}
+
+	assertPublisherTrustedCA(t, &cronJob.Spec.JobTemplate.Spec.Template.Spec)
+}
+
+func TestExtensionAutoUpdateCronJobOmitsTrustedCAWhenAbsent(t *testing.T) {
+	test.StartOn(infrastructure.OpenShiftV4)
+
+	cheCtx := test.NewCheContextBuilder().WithCheCluster(
+		&chev2.CheCluster{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:      "eclipse-che",
+				Namespace: "eclipse-che",
+			},
+			Spec: chev2.CheClusterSpec{
+				Components: chev2.CheClusterComponents{
+					OpenVSXRegistry: chev2.OpenVSXRegistry{
+						Enable: ptr.To(true),
+						ExtensionAutoUpdate: &chev2.ExtensionAutoUpdate{
+							Enable: ptr.To(true),
+						},
+					},
+				},
+			},
+		},
+	).Build()
+
+	reconciler := NewOpenVSXServerReconciler()
+	cronJob, err := reconciler.getExtensionUpdateCronJobSpec(cheCtx)
+	if !assert.NoError(t, err) {
+		return
+	}
+
+	assertNoPublisherTrustedCA(t, &cronJob.Spec.JobTemplate.Spec.Template.Spec)
 }
 
 func TestExtensionAutoUpdateCronJobNoExcludedExtensions(t *testing.T) {

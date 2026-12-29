@@ -23,6 +23,7 @@ import (
 	"github.com/eclipse-che/che-operator/pkg/common/utils"
 	"github.com/eclipse-che/che-operator/pkg/deploy"
 	"github.com/eclipse-che/che-operator/pkg/deploy/openvsx"
+	"github.com/eclipse-che/che-operator/pkg/deploy/tls"
 	"github.com/eclipse-che/che-operator/pkg/provision/clientwrapper"
 	"github.com/eclipse-che/che-operator/pkg/provision/resources"
 	batchv1 "k8s.io/api/batch/v1"
@@ -174,6 +175,12 @@ func (r *OpenVSXServerReconciler) getExtensionUpdateCronJobSpec(cheCtx *chetypes
 			},
 		},
 	}
+
+	tls.ProvisionMergedCABundle(
+		cheCtx,
+		&cronJob.Spec.JobTemplate.Spec.Template.Spec,
+		&cronJob.Spec.JobTemplate.Spec.Template.Spec.Containers[0],
+	)
 
 	resources.Pod.EnsureSecurityStandards(
 		&cronJob.Spec.JobTemplate.Spec.Template.Spec,

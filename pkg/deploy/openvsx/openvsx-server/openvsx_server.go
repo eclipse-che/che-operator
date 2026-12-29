@@ -20,6 +20,7 @@ import (
 	"github.com/eclipse-che/che-operator/pkg/common/chetypes"
 	"github.com/eclipse-che/che-operator/pkg/common/constants"
 	"github.com/eclipse-che/che-operator/pkg/deploy/gateway"
+	"github.com/eclipse-che/che-operator/pkg/deploy/tls"
 	"github.com/eclipse-che/che-operator/pkg/provision/resources"
 	"github.com/eclipse-che/che-operator/pkg/reconciler"
 	appsv1 "k8s.io/api/apps/v1"
@@ -38,9 +39,9 @@ type OpenVSXServerReconciler struct {
 	// extensionsVersion tracks the last synced ConfigMap version to avoid unnecessary Job churn.
 	// Resets on operator restart, which is safe - the Job is idempotent.
 	extensionsVersion string
-	// extensionsProxyFingerprint tracks the last proxy settings applied to the publisher Job
-	// so proxy-only changes recreate the Job without requiring a ConfigMap edit.
-	extensionsProxyFingerprint string
+	// extensionsJobFingerprint tracks the last proxy settings and trusted CA revision applied
+	// to the publisher Job so proxy/CA-only changes recreate the Job without a ConfigMap edit.
+	extensionsJobFingerprint string
 	// databaseProvisioned prevents recreating the database provision Job on every reconcile.
 	// Resets on operator restart, which is safe - the Job uses ON CONFLICT DO NOTHING.
 	databaseProvisioned bool
@@ -55,8 +56,9 @@ var (
 
 func NewOpenVSXServerReconciler() *OpenVSXServerReconciler {
 	return &OpenVSXServerReconciler{
-		extensionsVersion:          "",
-		extensionsProxyFingerprint: "",
+		extensionsVersion:        "",
+		extensionsJobFingerprint: "",
+		databaseProvisioned:      false,
 	}
 }
 
@@ -64,7 +66,7 @@ func (r *OpenVSXServerReconciler) Reconcile(cheCtx *chetypes.CheContext) (reconc
 	if !cheCtx.CheCluster.IsInternalOpenVSXRegistryEnabled() {
 		deleteResources(cheCtx)
 		r.extensionsVersion = ""
-		r.extensionsProxyFingerprint = ""
+		r.extensionsJobFingerprint = ""
 		r.databaseProvisioned = false
 		return reconcile.Result{}, true, nil
 	}
@@ -137,8 +139,8 @@ func (r *OpenVSXServerReconciler) Reconcile(cheCtx *chetypes.CheContext) (reconc
 	if err != nil {
 		return reconcile.Result{}, false, fmt.Errorf("failed to get Extensions Version: %w", err)
 	}
-	proxyFingerprint := getProxyFingerprint(cheCtx.Proxy)
-	if extensionsVersion != r.extensionsVersion || proxyFingerprint != r.extensionsProxyFingerprint {
+	jobFingerprint := getPublisherJobFingerprint(cheCtx)
+	if extensionsVersion != r.extensionsVersion || jobFingerprint != r.extensionsJobFingerprint {
 		done, err = r.syncExtensions(cheCtx)
 		if !done {
 			if err != nil {
@@ -148,10 +150,16 @@ func (r *OpenVSXServerReconciler) Reconcile(cheCtx *chetypes.CheContext) (reconc
 		}
 
 		r.extensionsVersion = extensionsVersion
-		r.extensionsProxyFingerprint = proxyFingerprint
+		r.extensionsJobFingerprint = jobFingerprint
 	}
 
 	return reconcile.Result{}, true, nil
+}
+
+// getPublisherJobFingerprint returns a stable string for proxy settings and trusted CA revision
+// injected into the publisher Job.
+func getPublisherJobFingerprint(cheCtx *chetypes.CheContext) string {
+	return fmt.Sprintf("%s|%s", getProxyFingerprint(cheCtx.Proxy), tls.GetAdditionalCACertsConfigMapVersion(cheCtx))
 }
 
 // getProxyFingerprint returns a stable string for the proxy settings injected into the publisher Job.
