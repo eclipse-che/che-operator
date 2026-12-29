@@ -30,6 +30,7 @@ import (
 	networking "k8s.io/api/networking/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/apimachinery/pkg/util/intstr"
 	"k8s.io/utils/ptr"
 )
 
@@ -86,6 +87,7 @@ var _ = Describe("EndpointReconciler on OpenShift", func() {
 		Expect(service.Spec.Ports).To(HaveLen(1))
 		Expect(service.Spec.Ports[0].Name).To(Equal("http"))
 		Expect(service.Spec.Ports[0].Port).To(Equal(constants.DefaultServerPort))
+		Expect(service.Spec.Ports[0].TargetPort).To(Equal(intstr.FromInt32(constants.DefaultServerPort)))
 
 		// Route exposes the gateway at the root path
 		route := &routev1.Route{}
@@ -119,6 +121,73 @@ var _ = Describe("EndpointReconciler on OpenShift", func() {
 		Expect(service.Spec.Ports[0].Port).To(Equal(constants.DefaultServerPort))
 		Expect(service.Spec.Ports[1].Name).To(Equal("metrics"))
 		Expect(service.Spec.Ports[1].Port).To(Equal(metricsPort))
+		Expect(service.Spec.Ports[1].TargetPort).To(Equal(intstr.FromInt32(metricsPort)))
+	})
+
+	It("adds debug port to the Service when debug is enabled", func() {
+		cheCtx := test.NewCheContextBuilder().
+			WithCheCluster(cheCluster(func(spec *chev2.CheClusterSpec) {
+				spec.Components.CheServer.Debug = ptr.To(true)
+				spec.Networking.Domain = "test-domain"
+			})).
+			Build()
+
+		Expect(test.ReconcileTwice(cheCtx, reconciler.Reconcile)).To(Succeed())
+
+		service := &corev1.Service{}
+		key := types.NamespacedName{Name: constants.CheServiceName, Namespace: "eclipse-che"}
+		Expect(test.ExpectFound(key, service)).To(Succeed())
+		Expect(service.Spec.Ports).To(HaveLen(2))
+		Expect(service.Spec.Ports[1].Name).To(Equal("debug"))
+		Expect(service.Spec.Ports[1].Port).To(Equal(debugPort))
+		Expect(service.Spec.Ports[1].TargetPort).To(Equal(intstr.FromInt32(debugPort)))
+	})
+
+	It("adds metrics and debug ports to the Service in order when both are enabled", func() {
+		cheCtx := test.NewCheContextBuilder().
+			WithCheCluster(cheCluster(func(spec *chev2.CheClusterSpec) {
+				spec.Components.Metrics.Enable = true
+				spec.Components.CheServer.Debug = ptr.To(true)
+				spec.Networking.Domain = "test-domain"
+			})).
+			Build()
+
+		Expect(test.ReconcileTwice(cheCtx, reconciler.Reconcile)).To(Succeed())
+
+		service := &corev1.Service{}
+		key := types.NamespacedName{Name: constants.CheServiceName, Namespace: "eclipse-che"}
+		Expect(test.ExpectFound(key, service)).To(Succeed())
+		Expect(service.Spec.Ports).To(HaveLen(3))
+		Expect(service.Spec.Ports[0].Name).To(Equal("http"))
+		Expect(service.Spec.Ports[1].Name).To(Equal("metrics"))
+		Expect(service.Spec.Ports[2].Name).To(Equal("debug"))
+	})
+
+	It("removes metrics and debug ports from the Service when they are disabled", func() {
+		cheCtx := test.NewCheContextBuilder().
+			WithCheCluster(cheCluster(func(spec *chev2.CheClusterSpec) {
+				spec.Components.Metrics.Enable = true
+				spec.Components.CheServer.Debug = ptr.To(true)
+				spec.Networking.Domain = "test-domain"
+			})).
+			Build()
+
+		Expect(test.ReconcileTwice(cheCtx, reconciler.Reconcile)).To(Succeed())
+
+		service := &corev1.Service{}
+		key := types.NamespacedName{Name: constants.CheServiceName, Namespace: "eclipse-che"}
+		Expect(test.ExpectFound(key, service)).To(Succeed())
+		Expect(service.Spec.Ports).To(HaveLen(3))
+
+		cheCtx.CheCluster.Spec.Components.Metrics.Enable = false
+		cheCtx.CheCluster.Spec.Components.CheServer.Debug = ptr.To(false)
+
+		Expect(test.ReconcileTwice(cheCtx, reconciler.Reconcile)).To(Succeed())
+
+		service = &corev1.Service{}
+		Expect(test.ExpectFound(key, service)).To(Succeed())
+		Expect(service.Spec.Ports).To(HaveLen(1))
+		Expect(service.Spec.Ports[0].Name).To(Equal("http"))
 	})
 
 	It("prefers custom hostname over domain", func() {

@@ -18,6 +18,7 @@ import (
 	"os"
 	"reflect"
 
+	"github.com/eclipse-che/che-operator/pkg/common/diffs"
 	"github.com/eclipse-che/che-operator/pkg/common/infrastructure"
 	"github.com/eclipse-che/che-operator/pkg/provision/resources"
 	"github.com/eclipse-che/che-operator/pkg/reconciler"
@@ -67,7 +68,6 @@ var (
 	roleDiffOpts           = cmpopts.IgnoreFields(rbac.Role{}, "TypeMeta", "ObjectMeta")
 	roleBindingDiffOpts    = cmpopts.IgnoreFields(rbac.RoleBinding{}, "TypeMeta", "ObjectMeta")
 	configMapDiffOpts      = cmpopts.IgnoreFields(corev1.ConfigMap{}, "TypeMeta", "ObjectMeta")
-	secretDiffOpts         = cmpopts.IgnoreFields(corev1.Secret{}, "TypeMeta", "ObjectMeta")
 
 	serviceDefaultDiffOpts = cmp.Options{
 		cmpopts.IgnoreFields(corev1.Service{}, "TypeMeta", "ObjectMeta"),
@@ -136,7 +136,7 @@ func syncAll(
 		return false, err
 	}
 
-	if err := syncGatewayObject(cheCtx, oauthSecret, secretDiffOpts); err != nil {
+	if err := syncGatewayObject(cheCtx, oauthSecret, diffs.Secret); err != nil {
 		return false, err
 	}
 
@@ -264,7 +264,7 @@ func getGatewayServerConfigSpec(cheCtx *chetypes.CheContext) (*corev1.ConfigMap,
 		serverComponentName,
 		"PathPrefix(`/api`) || PathPrefix(`/swagger`) || PathPrefix(`/_app`)",
 		10,
-		"http://"+constants.CheServiceName+":8080",
+		fmt.Sprintf("http://%s:%d", constants.CheServiceName, constants.DefaultServerPort),
 		[]string{})
 
 	if cheCtx.CheCluster.IsAccessTokenConfigured() {

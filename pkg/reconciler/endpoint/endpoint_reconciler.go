@@ -33,11 +33,13 @@ import (
 	networking "k8s.io/api/networking/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
+	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 )
 
 const (
 	metricsPort = int32(8087)
+	debugPort   = int32(8000)
 )
 
 type EndpointReconciler struct {
@@ -90,9 +92,10 @@ func (r *EndpointReconciler) syncCheService(cheCtx *chetypes.CheContext) error {
 		Spec: corev1.ServiceSpec{
 			Ports: []corev1.ServicePort{
 				{
-					Name:     "http",
-					Port:     constants.DefaultServerPort,
-					Protocol: "TCP",
+					Name:       "http",
+					Port:       constants.DefaultServerPort,
+					Protocol:   "TCP",
+					TargetPort: intstr.FromInt32(constants.DefaultServerPort),
 				},
 			},
 			Selector: labels,
@@ -102,9 +105,21 @@ func (r *EndpointReconciler) syncCheService(cheCtx *chetypes.CheContext) error {
 	if cheCtx.CheCluster.Spec.Components.Metrics.Enable {
 		service.Spec.Ports = append(service.Spec.Ports,
 			corev1.ServicePort{
-				Name:     "metrics",
-				Port:     metricsPort,
-				Protocol: "TCP",
+				Name:       "metrics",
+				Port:       metricsPort,
+				Protocol:   "TCP",
+				TargetPort: intstr.FromInt32(metricsPort),
+			},
+		)
+	}
+
+	if ptr.Deref(cheCtx.CheCluster.Spec.Components.CheServer.Debug, false) {
+		service.Spec.Ports = append(service.Spec.Ports,
+			corev1.ServicePort{
+				Name:       "debug",
+				Port:       debugPort,
+				Protocol:   "TCP",
+				TargetPort: intstr.FromInt32(debugPort),
 			},
 		)
 	}
@@ -131,10 +146,11 @@ func (r *EndpointReconciler) syncRoute(cheCtx *chetypes.CheContext) error {
 	}
 
 	actual := &routev1.Route{}
-	exists, err := resources.Route.Get(cheCtx, defaults.GetCheFlavor(), cheCtx.CheCluster.Namespace, actual)
+	exists, err := resources.Route.Get(cheCtx, route.Name, route.Namespace, actual)
 	if err != nil {
 		return err
 	}
+
 	if !exists || actual.Spec.Host == "" {
 		return cheerrors.NewNotReadyError(route, 3*time.Second)
 	}
@@ -143,7 +159,6 @@ func (r *EndpointReconciler) syncRoute(cheCtx *chetypes.CheContext) error {
 	return nil
 }
 
-
 func (r *EndpointReconciler) syncIngress(cheCtx *chetypes.CheContext) error {
 	ingress := r.buildIngress(cheCtx)
 	if err := resources.Ingress.Sync(cheCtx, ingress); err != nil {
@@ -151,15 +166,16 @@ func (r *EndpointReconciler) syncIngress(cheCtx *chetypes.CheContext) error {
 	}
 
 	actual := &networking.Ingress{}
-	exists, err := resources.Ingress.Get(cheCtx, defaults.GetCheFlavor(), cheCtx.CheCluster.Namespace, actual)
+	exists, err := resources.Ingress.Get(cheCtx, ingress.Name, ingress.Namespace, actual)
 	if err != nil {
 		return err
 	}
-	if !exists || ingress.Spec.Rules[0].Host == "" {
+
+	if !exists || len(actual.Spec.Rules) == 0 || actual.Spec.Rules[0].Host == "" {
 		return cheerrors.NewNotReadyError(ingress, 3*time.Second)
 	}
 
-	cheCtx.CheHost = ingress.Spec.Rules[0].Host
+	cheCtx.CheHost = actual.Spec.Rules[0].Host
 	return nil
 }
 
@@ -209,6 +225,7 @@ func (r *EndpointReconciler) buildRoute(cheCtx *chetypes.CheContext) (*routev1.R
 			if err != nil {
 				return nil, err
 			}
+
 			if exists {
 				// Get route domain from host
 				domainEntries := strings.SplitN(actual.Spec.Host, ".", 2)
@@ -221,12 +238,7 @@ func (r *EndpointReconciler) buildRoute(cheCtx *chetypes.CheContext) (*routev1.R
 		// Usually host has the following format: <name>-<namespace>.<domain>
 		// If we know domain then we can create a route with a shorter host: <namespace>.<domain>
 		if hostSuffix != "" {
-			hostPrefix := "eclipse-che"
-			if defaults.GetCheFlavor() == "devspaces" {
-				hostPrefix = "devspaces"
-			}
-
-			route.Spec.Host = fmt.Sprintf("%s.%s", hostPrefix, hostSuffix)
+			route.Spec.Host = fmt.Sprintf("%s.%s", r.getDefaultHostPrefix(), hostSuffix)
 		}
 	}
 
@@ -237,9 +249,9 @@ func (r *EndpointReconciler) buildRoute(cheCtx *chetypes.CheContext) (*routev1.R
 		if err != nil {
 			return nil, err
 		}
-		if !exists {
-			return nil, fmt.Errorf("secret %s/%s not found", tlsSecretName, cheCtx.CheCluster.Namespace)
 
+		if !exists {
+			return nil, fmt.Errorf("failed to find TLS Secret %s/%s", cheCtx.CheCluster.Namespace, tlsSecretName)
 		}
 
 		route.Spec.TLS.Key = string(secret.Data["tls.key"])
@@ -247,6 +259,14 @@ func (r *EndpointReconciler) buildRoute(cheCtx *chetypes.CheContext) (*routev1.R
 	}
 
 	return route, nil
+}
+
+func (r *EndpointReconciler) getDefaultHostPrefix() string {
+	// Existed host name, don't change
+	if defaults.GetCheFlavor() == "devspaces" {
+		return "devspaces"
+	}
+	return "eclipse-che"
 }
 
 func (r *EndpointReconciler) buildIngress(cheCtx *chetypes.CheContext) *networking.Ingress {

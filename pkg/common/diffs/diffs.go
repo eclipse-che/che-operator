@@ -59,7 +59,6 @@ var Secret = cmp.Options{
 	cmpopts.IgnoreFields(corev1.Secret{}, "TypeMeta", "ObjectMeta"),
 }
 
-
 // ConfigMap respects existed labels and annotations
 func ConfigMap(labelKeys []string, annotationKeys []string) cmp.Options {
 	return cmp.Options{

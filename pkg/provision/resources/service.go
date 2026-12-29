@@ -27,7 +27,7 @@ var Service = &serviceHandler{
 		cmpopts.IgnoreFields(corev1.Service{}, "TypeMeta"),
 		cmp.Comparer(func(x, y corev1.ServiceSpec) bool {
 			return cmp.Equal(x.Selector, y.Selector) &&
-				cmp.Equal(x.Ports, y.Ports, cmpopts.IgnoreFields(corev1.ServicePort{}, "NodePort", "AppProtocol"))
+				cmp.Equal(x.Ports, y.Ports, cmpopts.IgnoreFields(corev1.ServicePort{}, "NodePort"))
 		}),
 	},
 }

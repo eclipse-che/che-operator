@@ -234,7 +234,7 @@ func (r *DashboardReconciler) collectEnvVar(cheCtx *chetypes.CheContext) ([]core
 		},
 		corev1.EnvVar{
 			Name:  "CHE_INTERNAL_URL",
-			Value: fmt.Sprintf("http://%s.%s.svc:8080/api", constants.CheServiceName, cheCtx.CheCluster.Namespace),
+			Value: fmt.Sprintf("http://%s.%s.svc:%d/api", constants.CheServiceName, cheCtx.CheCluster.Namespace, constants.DefaultServerPort),
 		},
 	)
 
