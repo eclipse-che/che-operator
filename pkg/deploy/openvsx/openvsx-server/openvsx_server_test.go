@@ -24,6 +24,7 @@ import (
 	"github.com/eclipse-che/che-operator/pkg/common/test"
 	"github.com/eclipse-che/che-operator/pkg/deploy/gateway"
 	"github.com/eclipse-che/che-operator/pkg/deploy/openvsx"
+	"github.com/eclipse-che/che-operator/pkg/deploy/tls"
 	"github.com/stretchr/testify/assert"
 	appsv1 "k8s.io/api/apps/v1"
 	batchv1 "k8s.io/api/batch/v1"
@@ -245,6 +246,178 @@ func TestPublishJobResyncsOnProxyChange(t *testing.T) {
 	assert.Equal(t, cheCtx.Proxy.HttpProxy, envMap["HTTP_PROXY"])
 	assert.Equal(t, cheCtx.Proxy.HttpsProxy, envMap["HTTPS_PROXY"])
 	assert.Equal(t, cheCtx.Proxy.NoProxy, envMap["NO_PROXY"])
+}
+
+func TestPublishJobIncludesTrustedCAWhenPresent(t *testing.T) {
+	test.StartOn(infrastructure.OpenShiftV4)
+
+	caBundle := &corev1.ConfigMap{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      tls.CheMergedCABundleCertsCMName,
+			Namespace: "eclipse-che",
+		},
+		Data: map[string]string{
+			tls.MergedCABundleFile(): "-----BEGIN CERTIFICATE-----\nTEST\n-----END CERTIFICATE-----\n",
+		},
+	}
+
+	cheCtx := test.NewCheContextBuilder().WithCheCluster(
+		&chev2.CheCluster{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:      "eclipse-che",
+				Namespace: "eclipse-che",
+			},
+			Spec: chev2.CheClusterSpec{
+				Components: chev2.CheClusterComponents{
+					OpenVSXRegistry: chev2.OpenVSXRegistry{
+						Enable: ptr.To(true),
+					},
+				},
+			},
+		},
+	).WithObjects(caBundle).Build()
+
+	reconciler := NewOpenVSXServerReconciler()
+	assert.NoError(t, test.ReconcileTwice(cheCtx, reconcileWithReadyDeployment(reconciler)))
+
+	job := &batchv1.Job{}
+	assert.NoError(t, test.ExpectFound(types.NamespacedName{
+		Name:      constants.OpenVSXServerExtensionPublishJobName,
+		Namespace: cheCtx.CheCluster.Namespace,
+	}, job))
+
+	assertPublisherTrustedCA(t, &job.Spec.Template.Spec)
+}
+
+func TestPublishJobOmitsTrustedCAWhenAbsent(t *testing.T) {
+	test.StartOn(infrastructure.OpenShiftV4)
+
+	cheCtx := test.NewCheContextBuilder().WithCheCluster(
+		&chev2.CheCluster{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:      "eclipse-che",
+				Namespace: "eclipse-che",
+			},
+			Spec: chev2.CheClusterSpec{
+				Components: chev2.CheClusterComponents{
+					OpenVSXRegistry: chev2.OpenVSXRegistry{
+						Enable: ptr.To(true),
+					},
+				},
+			},
+		},
+	).Build()
+
+	reconciler := NewOpenVSXServerReconciler()
+	assert.NoError(t, test.ReconcileTwice(cheCtx, reconcileWithReadyDeployment(reconciler)))
+
+	job := &batchv1.Job{}
+	assert.NoError(t, test.ExpectFound(types.NamespacedName{
+		Name:      constants.OpenVSXServerExtensionPublishJobName,
+		Namespace: cheCtx.CheCluster.Namespace,
+	}, job))
+
+	assertNoPublisherTrustedCA(t, &job.Spec.Template.Spec)
+}
+
+func TestPublishJobResyncsOnTrustedCAChange(t *testing.T) {
+	test.StartOn(infrastructure.OpenShiftV4)
+
+	cheCtx := test.NewCheContextBuilder().WithCheCluster(
+		&chev2.CheCluster{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:      "eclipse-che",
+				Namespace: "eclipse-che",
+			},
+			Spec: chev2.CheClusterSpec{
+				Components: chev2.CheClusterComponents{
+					OpenVSXRegistry: chev2.OpenVSXRegistry{
+						Enable: ptr.To(true),
+					},
+				},
+			},
+		},
+	).Build()
+
+	reconciler := NewOpenVSXServerReconciler()
+	reconcileReady := reconcileWithReadyDeployment(reconciler)
+	assert.NoError(t, test.ReconcileTwice(cheCtx, reconcileReady))
+
+	jobKey := types.NamespacedName{
+		Name:      constants.OpenVSXServerExtensionPublishJobName,
+		Namespace: cheCtx.CheCluster.Namespace,
+	}
+	job := &batchv1.Job{}
+	assert.NoError(t, test.ExpectFound(jobKey, job))
+	assertNoPublisherTrustedCA(t, &job.Spec.Template.Spec)
+
+	caBundle := &corev1.ConfigMap{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      tls.CheMergedCABundleCertsCMName,
+			Namespace: cheCtx.CheCluster.Namespace,
+		},
+		Data: map[string]string{
+			tls.MergedCABundleFile(): "-----BEGIN CERTIFICATE-----\nTEST\n-----END CERTIFICATE-----\n",
+		},
+	}
+	assert.NoError(t, cheCtx.ClusterAPI.Client.Create(cheCtx.Context, caBundle))
+
+	assert.NoError(t, test.ReconcileTwice(cheCtx, reconcileReady))
+
+	job = &batchv1.Job{}
+	assert.NoError(t, test.ExpectFound(jobKey, job))
+	assertPublisherTrustedCA(t, &job.Spec.Template.Spec)
+}
+
+func assertPublisherTrustedCA(t *testing.T, podSpec *corev1.PodSpec) {
+	t.Helper()
+
+	container := podSpec.Containers[0]
+	mountPath := tls.MergedCABundleSystemTrustPath()
+
+	assert.NotNil(t, findEnvVar(container.Env, "SSL_CERT_FILE"))
+	assert.Equal(t, mountPath, findEnvVar(container.Env, "SSL_CERT_FILE").Value)
+	assert.NotNil(t, findEnvVar(container.Env, "CURL_CA_BUNDLE"))
+	assert.Equal(t, mountPath, findEnvVar(container.Env, "CURL_CA_BUNDLE").Value)
+
+	foundVolume := false
+	for _, v := range podSpec.Volumes {
+		if v.Name == tls.TrustedCAVolumeName {
+			foundVolume = true
+			if assert.NotNil(t, v.ConfigMap) {
+				assert.Equal(t, tls.CheMergedCABundleCertsCMName, v.ConfigMap.Name)
+			}
+			break
+		}
+	}
+	assert.True(t, foundVolume, "expected trusted-ca volume")
+
+	foundMount := false
+	for _, m := range container.VolumeMounts {
+		if m.Name == tls.TrustedCAVolumeName {
+			foundMount = true
+			assert.Equal(t, mountPath, m.MountPath)
+			assert.Equal(t, tls.MergedCABundleFile(), m.SubPath)
+			assert.True(t, m.ReadOnly)
+			break
+		}
+	}
+	assert.True(t, foundMount, "expected trusted-ca volume mount")
+}
+
+func assertNoPublisherTrustedCA(t *testing.T, podSpec *corev1.PodSpec) {
+	t.Helper()
+
+	container := podSpec.Containers[0]
+	assert.Nil(t, findEnvVar(container.Env, "SSL_CERT_FILE"))
+	assert.Nil(t, findEnvVar(container.Env, "CURL_CA_BUNDLE"))
+
+	for _, v := range podSpec.Volumes {
+		assert.NotEqual(t, tls.TrustedCAVolumeName, v.Name)
+	}
+	for _, m := range container.VolumeMounts {
+		assert.NotEqual(t, tls.TrustedCAVolumeName, m.Name)
+	}
 }
 
 func TestDeploymentSpecHasWaitDatabaseInitContainer(t *testing.T) {
