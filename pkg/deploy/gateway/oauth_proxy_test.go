@@ -51,8 +51,19 @@ func TestCookieExpireForOpenShiftOauthProxyConfig(t *testing.T) {
 	assert.NotContains(t, config, "login_url =")
 }
 
-func TestIdentityProviderNameForOpenShiftOauthProxyConfig(t *testing.T) {
+func TestIdentityProviderNameFromIngressDomain(t *testing.T) {
 	test.StartOn(infrastructure.OpenShiftV4)
+
+	ingress := &configv1.Ingress{
+		ObjectMeta: metav1.ObjectMeta{Name: "cluster"},
+		TypeMeta: metav1.TypeMeta{
+			APIVersion: configv1.GroupVersion.String(),
+			Kind:       "Ingress",
+		},
+		Spec: configv1.IngressSpec{
+			Domain: "apps.cluster.example.com",
+		},
+	}
 
 	cheCtx := test.NewCheContextBuilder().WithCheCluster(&chev2.CheCluster{
 		ObjectMeta: metav1.ObjectMeta{Name: "eclipse-che", Namespace: "eclipse-che"},
@@ -63,29 +74,25 @@ func TestIdentityProviderNameForOpenShiftOauthProxyConfig(t *testing.T) {
 				},
 			},
 		},
-		Status: chev2.CheClusterStatus{
-			WorkspaceBaseDomain: "apps.cluster.example.com",
-		},
-	}).WithObjects(newTestOAuthClient()).Build()
+	}).WithObjects(newTestOAuthClient(), ingress).Build()
 
 	config, err := openshiftOauthProxyConfig(cheCtx, "")
 	assert.NoError(t, err)
 	assert.Contains(t, config, `login_url = "https://oauth-openshift.apps.cluster.example.com/oauth/authorize?idp=AzureAD"`)
 }
 
-func TestIdentityProviderNameFromIngressConfig(t *testing.T) {
+func TestIdentityProviderNameIgnoresCustomCheDomainAndAppsDomain(t *testing.T) {
 	test.StartOn(infrastructure.OpenShiftV4)
 
 	ingress := &configv1.Ingress{
-		ObjectMeta: metav1.ObjectMeta{
-			Name: "cluster",
-		},
+		ObjectMeta: metav1.ObjectMeta{Name: "cluster"},
 		TypeMeta: metav1.TypeMeta{
 			APIVersion: configv1.GroupVersion.String(),
 			Kind:       "Ingress",
 		},
 		Spec: configv1.IngressSpec{
-			Domain: "apps.example.com",
+			Domain:     "apps.cluster.example.com",
+			AppsDomain: "apps.custom-apps.example.com",
 		},
 	}
 
@@ -93,16 +100,65 @@ func TestIdentityProviderNameFromIngressConfig(t *testing.T) {
 		ObjectMeta: metav1.ObjectMeta{Name: "eclipse-che", Namespace: "eclipse-che"},
 		Spec: chev2.CheClusterSpec{
 			Networking: chev2.CheClusterSpecNetworking{
+				Domain: "devspaces.example.com",
 				Auth: chev2.Auth{
-					IdentityProviderName: "HTPasswd",
+					IdentityProviderName: "AzureAD",
 				},
 			},
+		},
+		Status: chev2.CheClusterStatus{
+			WorkspaceBaseDomain: "devspaces.example.com",
 		},
 	}).WithObjects(newTestOAuthClient(), ingress).Build()
 
 	config, err := openshiftOauthProxyConfig(cheCtx, "")
 	assert.NoError(t, err)
-	assert.Contains(t, config, `login_url = "https://oauth-openshift.apps.example.com/oauth/authorize?idp=HTPasswd"`)
+	assert.Contains(t, config, `login_url = "https://oauth-openshift.apps.cluster.example.com/oauth/authorize?idp=AzureAD"`)
+	assert.NotContains(t, config, "oauth-openshift.devspaces.example.com")
+	assert.NotContains(t, config, "oauth-openshift.apps.custom-apps.example.com")
+}
+
+func TestIdentityProviderNameFromComponentRoute(t *testing.T) {
+	test.StartOn(infrastructure.OpenShiftV4)
+
+	ingress := &configv1.Ingress{
+		ObjectMeta: metav1.ObjectMeta{Name: "cluster"},
+		TypeMeta: metav1.TypeMeta{
+			APIVersion: configv1.GroupVersion.String(),
+			Kind:       "Ingress",
+		},
+		Spec: configv1.IngressSpec{
+			Domain: "apps.cluster.example.com",
+			ComponentRoutes: []configv1.ComponentRouteSpec{
+				{
+					Namespace: openShiftOAuthRouteNamespace,
+					Name:      openShiftOAuthRouteName,
+					Hostname:  "oauth.custom.example.com",
+				},
+			},
+		},
+	}
+
+	cheCtx := test.NewCheContextBuilder().WithCheCluster(&chev2.CheCluster{
+		ObjectMeta: metav1.ObjectMeta{Name: "eclipse-che", Namespace: "eclipse-che"},
+		Spec: chev2.CheClusterSpec{
+			Networking: chev2.CheClusterSpecNetworking{
+				Domain: "devspaces.example.com",
+				Auth: chev2.Auth{
+					IdentityProviderName: "HTPasswd",
+				},
+			},
+		},
+		Status: chev2.CheClusterStatus{
+			WorkspaceBaseDomain: "devspaces.example.com",
+		},
+	}).WithObjects(newTestOAuthClient(), ingress).Build()
+
+	config, err := openshiftOauthProxyConfig(cheCtx, "")
+	assert.NoError(t, err)
+	assert.Contains(t, config, `login_url = "https://oauth.custom.example.com/oauth/authorize?idp=HTPasswd"`)
+	assert.NotContains(t, config, "oauth-openshift.apps.cluster.example.com")
+	assert.NotContains(t, config, "oauth-openshift.devspaces.example.com")
 }
 
 func TestCookieExpireKubernetesOauthProxyConfig(t *testing.T) {

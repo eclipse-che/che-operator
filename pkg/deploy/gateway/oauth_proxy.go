@@ -124,6 +124,11 @@ skip_provider_button = false
 		skipAuthConfig(cheCtx.CheCluster)), nil
 }
 
+const (
+	openShiftOAuthRouteNamespace = "openshift-authentication"
+	openShiftOAuthRouteName      = "oauth-openshift"
+)
+
 // openShiftOAuthLoginURLConfig returns an oauth-proxy `login_url` line that appends the
 // OpenShift `idp` query parameter when spec.networking.auth.identityProviderName is set.
 // That skips the identity provider selection page and sends users directly to the named IDP.
@@ -133,28 +138,26 @@ func openShiftOAuthLoginURLConfig(cheCtx *chetypes.CheContext) (string, error) {
 		return "", nil
 	}
 
-	domain, err := resolveOpenShiftAppsDomain(cheCtx)
+	oauthHost, err := resolveOpenShiftOAuthHost(cheCtx)
 	if err != nil {
 		return "", err
 	}
 
 	loginURL := url.URL{
 		Scheme:   "https",
-		Host:     "oauth-openshift." + domain,
+		Host:     oauthHost,
 		Path:     "/oauth/authorize",
 		RawQuery: url.Values{"idp": {idpName}}.Encode(),
 	}
 	return fmt.Sprintf("login_url = %q\n", loginURL.String()), nil
 }
 
-func resolveOpenShiftAppsDomain(cheCtx *chetypes.CheContext) (string, error) {
-	if domain := cheCtx.CheCluster.Status.WorkspaceBaseDomain; domain != "" {
-		return domain, nil
-	}
-	if domain := cheCtx.CheCluster.Spec.Networking.Domain; domain != "" {
-		return domain, nil
-	}
-
+// resolveOpenShiftOAuthHost returns the hostname of the cluster oauth-openshift route.
+// Prefer a customized hostname from Ingress spec.componentRoutes; otherwise use
+// oauth-openshift.<Ingress.spec.domain>. Never derive the host from Che networking
+// domain, workspaceBaseDomain, or Ingress appsDomain — those can differ from the
+// OAuth route host and would break login when identityProviderName is set.
+func resolveOpenShiftOAuthHost(cheCtx *chetypes.CheContext) (string, error) {
 	ingressConfig := &configv1.Ingress{}
 	exists, err := resources.IngressConfig.Get(cheCtx, ingressConfig)
 	if err != nil {
@@ -164,14 +167,19 @@ func resolveOpenShiftAppsDomain(cheCtx *chetypes.CheContext) (string, error) {
 		return "", fmt.Errorf("failed to find Ingress %s (config.openshift.io/v1)", resources.IngressConfigResourceName)
 	}
 
-	domain := utils.ValueOrDef(ingressConfig.Spec.AppsDomain, ingressConfig.Spec.Domain)
-	if domain == "" {
+	for _, route := range ingressConfig.Spec.ComponentRoutes {
+		if route.Namespace == openShiftOAuthRouteNamespace && route.Name == openShiftOAuthRouteName && route.Hostname != "" {
+			return string(route.Hostname), nil
+		}
+	}
+
+	if ingressConfig.Spec.Domain == "" {
 		return "", fmt.Errorf(
-			"both spec.appsDomain and spec.domain are empty in Ingress %s (config.openshift.io/v1)",
+			"spec.domain is empty in Ingress %s (config.openshift.io/v1)",
 			resources.IngressConfigResourceName,
 		)
 	}
-	return domain, nil
+	return openShiftOAuthRouteName + "." + ingressConfig.Spec.Domain, nil
 }
 
 func kubernetesOauthProxyConfig(cheCtx *chetypes.CheContext, cookieSecret string) string {
