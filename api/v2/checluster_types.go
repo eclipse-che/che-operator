@@ -877,6 +877,15 @@ type Auth struct {
 	// +optional
 	// +kubebuilder:validation:Enum=id_token;access_token
 	IdentityToken string `json:"identityToken,omitempty"`
+	// Name of the OpenShift identity provider to use for Dev Spaces login.
+	// When set, OpenShift OAuth authorize requests include the `idp` query parameter
+	// so users skip the identity provider selection page and go directly to this provider.
+	// The value must match the `name` of an identity provider configured on the cluster
+	// `OAuth` resource (`config.openshift.io/v1`).
+	// This field is specific to OpenShift with built-in OAuth and is ignored otherwise.
+	// Example: `AzureAD`.
+	// +optional
+	IdentityProviderName string `json:"identityProviderName,omitempty"`
 	// Gateway settings.
 	// +optional
 	// +kubebuilder:default:={configLabels: {app: che, component: che-gateway-config}}
