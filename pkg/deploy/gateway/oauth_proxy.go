@@ -14,12 +14,14 @@ package gateway
 
 import (
 	"fmt"
+	"net/url"
 	"strings"
 	"time"
 
 	"github.com/eclipse-che/che-operator/pkg/common/cheerrors"
 	"github.com/eclipse-che/che-operator/pkg/common/infrastructure"
 	"github.com/eclipse-che/che-operator/pkg/reconciler/oauthclient"
+	configv1 "github.com/openshift/api/config/v1"
 	oauth "github.com/openshift/api/oauth/v1"
 	"github.com/sirupsen/logrus"
 	"k8s.io/apimachinery/pkg/util/intstr"
@@ -86,6 +88,11 @@ func openshiftOauthProxyConfig(cheCtx *chetypes.CheContext, cookieSecret string)
 	oauthSecret := oauthClient.Secret
 	oauthClientName := oauthClient.Name
 
+	loginURLConfig, err := openShiftOAuthLoginURLConfig(cheCtx)
+	if err != nil {
+		return "", err
+	}
+
 	return fmt.Sprintf(`
 http_address = ":%d"
 https_address = ""
@@ -104,7 +111,7 @@ email_domains = "*"
 cookie_httponly = false
 pass_access_token = true
 skip_provider_button = false
-%s
+%s%s
 `, GatewayServicePort,
 		cheCtx.CheHost,
 		oauthClientName,
@@ -113,7 +120,58 @@ skip_provider_button = false
 		GatewayServiceName,
 		cookieSecret,
 		cookieExpireAsString(cheCtx.CheCluster),
+		loginURLConfig,
 		skipAuthConfig(cheCtx.CheCluster)), nil
+}
+
+// openShiftOAuthLoginURLConfig returns an oauth-proxy `login_url` line that appends the
+// OpenShift `idp` query parameter when spec.networking.auth.identityProviderName is set.
+// That skips the identity provider selection page and sends users directly to the named IDP.
+func openShiftOAuthLoginURLConfig(cheCtx *chetypes.CheContext) (string, error) {
+	idpName := cheCtx.CheCluster.Spec.Networking.Auth.IdentityProviderName
+	if idpName == "" {
+		return "", nil
+	}
+
+	domain, err := resolveOpenShiftAppsDomain(cheCtx)
+	if err != nil {
+		return "", err
+	}
+
+	loginURL := url.URL{
+		Scheme:   "https",
+		Host:     "oauth-openshift." + domain,
+		Path:     "/oauth/authorize",
+		RawQuery: url.Values{"idp": {idpName}}.Encode(),
+	}
+	return fmt.Sprintf("login_url = %q\n", loginURL.String()), nil
+}
+
+func resolveOpenShiftAppsDomain(cheCtx *chetypes.CheContext) (string, error) {
+	if domain := cheCtx.CheCluster.Status.WorkspaceBaseDomain; domain != "" {
+		return domain, nil
+	}
+	if domain := cheCtx.CheCluster.Spec.Networking.Domain; domain != "" {
+		return domain, nil
+	}
+
+	ingressConfig := &configv1.Ingress{}
+	exists, err := resources.IngressConfig.Get(cheCtx, ingressConfig)
+	if err != nil {
+		return "", err
+	}
+	if !exists {
+		return "", fmt.Errorf("failed to find Ingress %s (config.openshift.io/v1)", resources.IngressConfigResourceName)
+	}
+
+	domain := utils.ValueOrDef(ingressConfig.Spec.AppsDomain, ingressConfig.Spec.Domain)
+	if domain == "" {
+		return "", fmt.Errorf(
+			"both spec.appsDomain and spec.domain are empty in Ingress %s (config.openshift.io/v1)",
+			resources.IngressConfigResourceName,
+		)
+	}
+	return domain, nil
 }
 
 func kubernetesOauthProxyConfig(cheCtx *chetypes.CheContext, cookieSecret string) string {
