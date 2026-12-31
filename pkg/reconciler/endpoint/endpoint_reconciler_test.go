@@ -223,6 +223,33 @@ var _ = Describe("EndpointReconciler on OpenShift", func() {
 		Expect(route.Annotations["a"]).To(Equal("b"))
 	})
 
+	It("removes from the Route an annotation removed from the CheCluster", func() {
+		cheCtx := test.NewCheContextBuilder().
+			WithCheCluster(cheCluster(func(spec *chev2.CheClusterSpec) {
+				spec.Networking.Domain = "test-domain"
+				spec.Networking.Annotations = map[string]string{
+					"kept-key":    "kept-value",
+					"removed-key": "removed-value",
+				}
+			})).
+			Build()
+
+		Expect(test.ReconcileTwice(cheCtx, reconciler.Reconcile)).To(Succeed())
+
+		route := &routev1.Route{}
+		Expect(test.ExpectFound(flavorKey(), route)).To(Succeed())
+		Expect(route.Annotations).To(HaveKey("removed-key"))
+
+		delete(cheCtx.CheCluster.Spec.Networking.Annotations, "removed-key")
+
+		Expect(test.ReconcileTwice(cheCtx, reconciler.Reconcile)).To(Succeed())
+
+		route = &routev1.Route{}
+		Expect(test.ExpectFound(flavorKey(), route)).To(Succeed())
+		Expect(route.Annotations).To(HaveKeyWithValue("kept-key", "kept-value"))
+		Expect(route.Annotations).ToNot(HaveKey("removed-key"))
+	})
+
 	It("recovers the domain from an existing Route", func() {
 		existingRoute := &routev1.Route{
 			ObjectMeta: metav1.ObjectMeta{
@@ -380,6 +407,34 @@ var _ = Describe("EndpointReconciler on Kubernetes", func() {
 		Expect(test.ExpectFound(flavorKey(), ingress)).To(Succeed())
 		Expect(ingress.Annotations["annotation-key"]).To(Equal("annotation-value"))
 		Expect(ingress.Annotations).ToNot(HaveKey("nginx.org/websocket-services"))
+	})
+
+	It("removes from the Ingress an annotation removed from the CheCluster", func() {
+		cheCtx := test.NewCheContextBuilder().
+			WithCheCluster(cheCluster(func(spec *chev2.CheClusterSpec) {
+				spec.Networking.Hostname = "test-host"
+				spec.Networking.IngressClassName = "nginx"
+				spec.Networking.Annotations = map[string]string{
+					"kept-key":    "kept-value",
+					"removed-key": "removed-value",
+				}
+			})).
+			Build()
+
+		Expect(test.ReconcileTwice(cheCtx, reconciler.Reconcile)).To(Succeed())
+
+		ingress := &networking.Ingress{}
+		Expect(test.ExpectFound(flavorKey(), ingress)).To(Succeed())
+		Expect(ingress.Annotations).To(HaveKey("removed-key"))
+
+		delete(cheCtx.CheCluster.Spec.Networking.Annotations, "removed-key")
+
+		Expect(test.ReconcileTwice(cheCtx, reconciler.Reconcile)).To(Succeed())
+
+		ingress = &networking.Ingress{}
+		Expect(test.ExpectFound(flavorKey(), ingress)).To(Succeed())
+		Expect(ingress.Annotations).To(HaveKeyWithValue("kept-key", "kept-value"))
+		Expect(ingress.Annotations).ToNot(HaveKey("removed-key"))
 	})
 
 	It("moves the ingress class annotation into the IngressClassName field", func() {

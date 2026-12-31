@@ -113,7 +113,7 @@ func (r *EndpointReconciler) syncCheService(cheCtx *chetypes.CheContext) error {
 		)
 	}
 
-	if ptr.Deref(cheCtx.CheCluster.Spec.Components.CheServer.Debug, false) {
+	if ptr.Deref(cheCtx.CheCluster.Spec.Components.CheServer.Debug, constants.DefaultServerDebug) {
 		service.Spec.Ports = append(service.Spec.Ports,
 			corev1.ServicePort{
 				Name:       "debug",
