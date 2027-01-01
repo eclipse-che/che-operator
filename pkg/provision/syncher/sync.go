@@ -57,37 +57,21 @@ func SyncObject(
 	suppressDiff bool,
 	allowForceRecreate bool) error {
 
+	opts := buildSyncOptions(obj, suppressDiff, diff)
+
+	return SyncWithOpts(cheCtx, obj, opts, allowForceRecreate)
+}
+
+func SyncWithOpts(
+	cheCtx *chetypes.CheContext,
+	obj client.Object,
+	opts *clientwrapper.SyncOptions,
+	allowForceRecreate bool) error {
+
 	cw := getClientWrapper(cheCtx, obj)
 
 	if err := setControllerReference(cheCtx, obj); err != nil {
 		return getSyncError(obj, err)
-	}
-
-	// The operator fully owns the finalizers of the CheCluster itself, so they are synced
-	// and compared. On every other object, finalizers set by other controllers must be
-	// preserved and kept out of the comparison.
-	preserveFinalizers := !isCheCluster(obj)
-
-	// An object carrying a resourceVersion was read from the cluster (or returned by a previous
-	// update), and the client wrapper writes it as is, without merging the existing metadata into
-	// it. All its labels and annotations are compared then, otherwise a key removed on purpose
-	// would not be detected and the object would not be updated.
-	compareAllMetadataKeys := obj.GetResourceVersion() != ""
-
-	opts := &clientwrapper.SyncOptions{
-		MergeAnnotations:   true,
-		MergeLabels:        true,
-		PreserveFinalizers: preserveFinalizers,
-		SuppressDiff:       suppressDiff,
-		DiffOpts: cmp.Options{
-			diff,
-			cmpMetadata(
-				slices.Collect(maps.Keys(obj.GetLabels())),
-				slices.Collect(maps.Keys(obj.GetAnnotations())),
-				compareAllMetadataKeys,
-				preserveFinalizers,
-			),
-		},
 	}
 
 	if err := cw.Sync(cheCtx.Context, obj, opts); err != nil {
@@ -109,6 +93,35 @@ func SyncObject(
 	}
 
 	return nil
+}
+
+func buildSyncOptions(obj client.Object, suppressDiff bool, diff cmp.Options) *clientwrapper.SyncOptions {
+	// The operator fully owns the finalizers of the CheCluster itself, so they are synced
+	// and compared. On every other object, finalizers set by other controllers must be
+	// preserved and kept out of the comparison.
+	preserveFinalizers := !isCheCluster(obj)
+
+	// An object carrying a resourceVersion was read from the cluster (or returned by a previous
+	// update), and the client wrapper writes it as is, without merging the existing metadata into
+	// it. All its labels and annotations are compared then, otherwise a key removed on purpose
+	// would not be detected and the object would not be updated.
+	compareAllMetadataKeys := obj.GetResourceVersion() != ""
+
+	return &clientwrapper.SyncOptions{
+		MergeAnnotations:   true,
+		MergeLabels:        true,
+		PreserveFinalizers: preserveFinalizers,
+		SuppressDiff:       suppressDiff,
+		DiffOpts: cmp.Options{
+			diff,
+			CmpMetadata(
+				slices.Collect(maps.Keys(obj.GetLabels())),
+				slices.Collect(maps.Keys(obj.GetAnnotations())),
+				compareAllMetadataKeys,
+				preserveFinalizers,
+			),
+		},
+	}
 }
 
 // Create creates the object in the cluster. Unlike `SyncObject`, the object is
@@ -301,7 +314,7 @@ func setControllerReference(cheCtx *chetypes.CheContext, obj client.Object) erro
 	return nil
 }
 
-// cmpMetadata compares only the specified labels and annotations, finalizers (unless
+// CmpMetadata compares only the specified labels and annotations, finalizers (unless
 // preserveFinalizers is true), and the controller owner reference. All other metadata is
 // ignored. Finalizers are compared as a set, since their order is not significant.
 //
@@ -312,7 +325,7 @@ func setControllerReference(cheCtx *chetypes.CheContext, obj client.Object) erro
 // with types embedding metav1.ObjectMeta at the top level; it has no effect on
 // *unstructured.Unstructured. Using a transformer ensures diffs show only the
 // compared metadata fields.
-func cmpMetadata(
+func CmpMetadata(
 	labelKeys []string,
 	annotationKeys []string,
 	compareAllKeys bool,

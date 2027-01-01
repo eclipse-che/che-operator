@@ -13,7 +13,11 @@
 package resources
 
 import (
+	"maps"
+	"slices"
+
 	"github.com/eclipse-che/che-operator/pkg/common/chetypes"
+	"github.com/eclipse-che/che-operator/pkg/provision/clientwrapper"
 	"github.com/eclipse-che/che-operator/pkg/provision/syncher"
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
@@ -35,11 +39,26 @@ type routeHandler struct {
 }
 
 func (h *routeHandler) Sync(cheCtx *chetypes.CheContext, route *routev1.Route) error {
-	return syncher.SyncObject(
+	opts := &clientwrapper.SyncOptions{
+		MergeAnnotations:   false,
+		MergeLabels:        false,
+		PreserveFinalizers: true,
+		SuppressDiff:       h.suppressDiff,
+		DiffOpts: cmp.Options{
+			h.diff,
+			syncher.CmpMetadata(
+				slices.Collect(maps.Keys(route.GetLabels())),
+				slices.Collect(maps.Keys(route.GetAnnotations())),
+				true,
+				true,
+			),
+		},
+	}
+
+	return syncher.SyncWithOpts(
 		cheCtx,
 		route,
-		h.diff,
-		h.suppressDiff,
+		opts,
 		h.allowForceRecreate,
 	)
 }

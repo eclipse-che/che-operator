@@ -13,7 +13,11 @@
 package resources
 
 import (
+	"maps"
+	"slices"
+
 	"github.com/eclipse-che/che-operator/pkg/common/chetypes"
+	"github.com/eclipse-che/che-operator/pkg/provision/clientwrapper"
 	"github.com/eclipse-che/che-operator/pkg/provision/syncher"
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
@@ -35,11 +39,26 @@ type ingressHandler struct {
 }
 
 func (h *ingressHandler) Sync(cheCtx *chetypes.CheContext, ingress *networking.Ingress) error {
-	return syncher.SyncObject(
+	opts := &clientwrapper.SyncOptions{
+		MergeAnnotations:   false,
+		MergeLabels:        false,
+		PreserveFinalizers: true,
+		SuppressDiff:       h.suppressDiff,
+		DiffOpts: cmp.Options{
+			h.diff,
+			syncher.CmpMetadata(
+				slices.Collect(maps.Keys(ingress.GetLabels())),
+				slices.Collect(maps.Keys(ingress.GetAnnotations())),
+				true,
+				true,
+			),
+		},
+	}
+
+	return syncher.SyncWithOpts(
 		cheCtx,
 		ingress,
-		h.diff,
-		h.suppressDiff,
+		opts,
 		h.allowForceRecreate,
 	)
 }
