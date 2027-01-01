@@ -1,5 +1,5 @@
 //
-// Copyright (c) 2019-2026 Red Hat, Inc.
+// Copyright (c) 2019-2027 Red Hat, Inc.
 // This program and the accompanying materials are made
 // available under the terms of the Eclipse Public License 2.0
 // which is available at https://www.eclipse.org/legal/epl-2.0/
@@ -72,12 +72,6 @@ var _ = Describe("Metrics Reconciler", func() {
 			cheFlavor
 	}
 
-	expectDwoResourcesFound := func() {
-		Expect(test.ExpectFound(types.NamespacedName{Name: dwoPrometheusRoleName, Namespace: "openshift-operators"}, &rbacv1.Role{})).To(Succeed())
-		Expect(test.ExpectFound(types.NamespacedName{Name: dwoPrometheusRoleBindingName, Namespace: "openshift-operators"}, &rbacv1.RoleBinding{})).To(Succeed())
-		Expect(test.ExpectFound(types.NamespacedName{Name: dwoServiceMonitorName, Namespace: "eclipse-che"}, &monitoringv1.ServiceMonitor{})).To(Succeed())
-	}
-
 	expectCheServerResources := func(found bool) {
 		roleName, roleBindingName, serviceMonitorName := cheServerResourceNames()
 		key := func(name string) types.NamespacedName {
@@ -95,12 +89,6 @@ var _ = Describe("Metrics Reconciler", func() {
 		}
 	}
 
-	expectDwoResourcesNotFound := func() {
-		Expect(test.ExpectNotFound(types.NamespacedName{Name: dwoPrometheusRoleName, Namespace: "openshift-operators"}, &rbacv1.Role{})).To(Succeed())
-		Expect(test.ExpectNotFound(types.NamespacedName{Name: dwoPrometheusRoleBindingName, Namespace: "openshift-operators"}, &rbacv1.RoleBinding{})).To(Succeed())
-		Expect(test.ExpectNotFound(types.NamespacedName{Name: dwoServiceMonitorName, Namespace: "eclipse-che"}, &monitoringv1.ServiceMonitor{})).To(Succeed())
-	}
-
 	When("metrics is enabled", func() {
 		BeforeEach(func() {
 			setup(true)
@@ -109,7 +97,11 @@ var _ = Describe("Metrics Reconciler", func() {
 		It("should create DWO and Che server resources", func() {
 			Expect(test.ReconcileTwice(cheCtx, reconciler.Reconcile)).To(Succeed())
 
-			expectDwoResourcesFound()
+			func() {
+				Expect(test.ExpectFound(types.NamespacedName{Name: dwoPrometheusRoleName, Namespace: "openshift-operators"}, &rbacv1.Role{})).To(Succeed())
+				Expect(test.ExpectFound(types.NamespacedName{Name: dwoPrometheusRoleBindingName, Namespace: "openshift-operators"}, &rbacv1.RoleBinding{})).To(Succeed())
+				Expect(test.ExpectFound(types.NamespacedName{Name: dwoServiceMonitorName, Namespace: "eclipse-che"}, &monitoringv1.ServiceMonitor{})).To(Succeed())
+			}()
 			expectCheServerResources(true)
 		})
 
@@ -125,7 +117,11 @@ var _ = Describe("Metrics Reconciler", func() {
 			Expect(test.ReconcileTwice(cheCtx, reconciler.Reconcile)).To(Succeed())
 			Expect(test.ReconcileTwice(cheCtx, reconciler.Reconcile)).To(Succeed())
 
-			expectDwoResourcesFound()
+			func() {
+				Expect(test.ExpectFound(types.NamespacedName{Name: dwoPrometheusRoleName, Namespace: "openshift-operators"}, &rbacv1.Role{})).To(Succeed())
+				Expect(test.ExpectFound(types.NamespacedName{Name: dwoPrometheusRoleBindingName, Namespace: "openshift-operators"}, &rbacv1.RoleBinding{})).To(Succeed())
+				Expect(test.ExpectFound(types.NamespacedName{Name: dwoServiceMonitorName, Namespace: "eclipse-che"}, &monitoringv1.ServiceMonitor{})).To(Succeed())
+			}()
 			expectCheServerResources(true)
 		})
 	})
@@ -138,7 +134,11 @@ var _ = Describe("Metrics Reconciler", func() {
 		It("should create DWO resources but not Che server resources", func() {
 			Expect(test.ReconcileTwice(cheCtx, reconciler.Reconcile)).To(Succeed())
 
-			expectDwoResourcesFound()
+			func() {
+				Expect(test.ExpectFound(types.NamespacedName{Name: dwoPrometheusRoleName, Namespace: "openshift-operators"}, &rbacv1.Role{})).To(Succeed())
+				Expect(test.ExpectFound(types.NamespacedName{Name: dwoPrometheusRoleBindingName, Namespace: "openshift-operators"}, &rbacv1.RoleBinding{})).To(Succeed())
+				Expect(test.ExpectFound(types.NamespacedName{Name: dwoServiceMonitorName, Namespace: "eclipse-che"}, &monitoringv1.ServiceMonitor{})).To(Succeed())
+			}()
 			expectCheServerResources(false)
 		})
 	})
@@ -181,12 +181,17 @@ var _ = Describe("Metrics Reconciler", func() {
 		It("should delete all provisioned resources", func() {
 			Expect(test.ReconcileTwice(cheCtx, reconciler.Reconcile)).To(Succeed())
 
-			expectDwoResourcesFound()
+			Expect(test.ExpectFound(types.NamespacedName{Name: dwoPrometheusRoleName, Namespace: "openshift-operators"}, &rbacv1.Role{})).To(Succeed())
+			Expect(test.ExpectFound(types.NamespacedName{Name: dwoPrometheusRoleBindingName, Namespace: "openshift-operators"}, &rbacv1.RoleBinding{})).To(Succeed())
+			Expect(test.ExpectFound(types.NamespacedName{Name: dwoServiceMonitorName, Namespace: "eclipse-che"}, &monitoringv1.ServiceMonitor{})).To(Succeed())
 			expectCheServerResources(true)
 
 			Expect(reconciler.Finalize(cheCtx)).To(Succeed())
 
-			expectDwoResourcesNotFound()
+			Expect(test.ExpectNotFound(types.NamespacedName{Name: dwoPrometheusRoleName, Namespace: "openshift-operators"}, &rbacv1.Role{})).To(Succeed())
+			Expect(test.ExpectNotFound(types.NamespacedName{Name: dwoPrometheusRoleBindingName, Namespace: "openshift-operators"}, &rbacv1.RoleBinding{})).To(Succeed())
+			Expect(test.ExpectNotFound(types.NamespacedName{Name: dwoServiceMonitorName, Namespace: "eclipse-che"}, &monitoringv1.ServiceMonitor{})).To(Succeed())
+
 			expectCheServerResources(false)
 		})
 	})

@@ -1,5 +1,5 @@
 //
-// Copyright (c) 2019-2026 Red Hat, Inc.
+// Copyright (c) 2019-2027 Red Hat, Inc.
 // This program and the accompanying materials are made
 // available under the terms of the Eclipse Public License 2.0
 // which is available at https://www.eclipse.org/legal/epl-2.0/
@@ -14,9 +14,11 @@ package monitoring
 
 import (
 	"fmt"
+	"os"
 
 	"github.com/eclipse-che/che-operator/pkg/common/infrastructure"
 	defaults "github.com/eclipse-che/che-operator/pkg/common/operator-defaults"
+	"github.com/eclipse-che/che-operator/pkg/common/utils"
 	"github.com/eclipse-che/che-operator/pkg/provision/clientwrapper"
 	"github.com/eclipse-che/che-operator/pkg/provision/resources"
 	"github.com/eclipse-che/che-operator/pkg/reconciler"
@@ -35,10 +37,11 @@ const (
 	componentName            = "metrics"
 	metricsPortName          = "metrics"
 	openshiftMonitoringLabel = "openshift.io/cluster-monitoring"
-)
 
-var (
-	isAbandonedResourcesDeleted = false
+	prometheusServiceAccount     = "prometheus-k8s"
+	openShiftMonitoringNamespace = "openshift-monitoring"
+
+	defaultMetricsUpdateInterval monitoringv1.Duration = "10s"
 )
 
 type MonitoringResourceProvider interface {
@@ -49,6 +52,8 @@ type MonitoringResourceProvider interface {
 
 type MetricsReconciler struct {
 	reconciler.Reconcilable
+
+	isAbandonedResourcesDeleted bool
 }
 
 func NewMetricsReconciler() *MetricsReconciler {
@@ -59,7 +64,7 @@ func (r *MetricsReconciler) Reconcile(cheCtx *chetypes.CheContext) (reconcile.Re
 	if err := r.syncAll(cheCtx); err != nil {
 		return reconcile.Result{},
 			false,
-			fmt.Errorf("failed to reconcile Monitoring: %w", err)
+			fmt.Errorf("failed to reconcile monitoring resources: %w", err)
 	}
 
 	return reconcile.Result{}, true, nil
@@ -89,14 +94,14 @@ func (r *MetricsReconciler) syncAll(cheCtx *chetypes.CheContext) error {
 
 	// It is safe to remove abandoned resources after reconciling new ones
 	// since resources names are different.
-	if !isAbandonedResourcesDeleted {
+	if !r.isAbandonedResourcesDeleted {
 		if err := r.deleteLegacyResources(cheCtx); err != nil {
 			return err
 		}
 
 		// We don't need to delete them on every reconcile loop even
 		// having the fact they can be recreated by external tools.
-		isAbandonedResourcesDeleted = true
+		r.isAbandonedResourcesDeleted = true
 	}
 
 	return nil
@@ -186,7 +191,7 @@ func (r *MetricsReconciler) addOpenShiftMonitoringLabel(cheCtx *chetypes.CheCont
 		return fmt.Errorf("failed to get namespace %s: %w", cheCtx.CheCluster.Namespace, err)
 	}
 	if !exists {
-		return nil
+		return fmt.Errorf("namespace %s not found", cheCtx.CheCluster.Namespace)
 	}
 
 	if namespace.Labels[openshiftMonitoringLabel] == "true" {
@@ -230,4 +235,26 @@ func (r *MetricsReconciler) deleteLegacyResources(cheCtx *chetypes.CheContext) e
 	}
 
 	return nil
+}
+
+func getServiceMonitorInterval(cheCtx *chetypes.CheContext, name, namespace string) (monitoringv1.Duration, error) {
+	serviceMonitor := &monitoringv1.ServiceMonitor{}
+	exists, err := resources.ServiceMonitor.Get(cheCtx, name, namespace, serviceMonitor)
+	if err != nil {
+		return "", err
+	}
+
+	if exists && len(serviceMonitor.Spec.Endpoints) == 1 && serviceMonitor.Spec.Endpoints[0].Interval != "" {
+		return serviceMonitor.Spec.Endpoints[0].Interval, nil
+	}
+
+	return defaultMetricsUpdateInterval, nil
+}
+
+func getOpenShiftMonitoringNamespace() string {
+	return utils.ValueOrDef(os.Getenv("CHE_OPERATOR__OPENSHIFT_MONITORING_NAMESPACE"), openShiftMonitoringNamespace)
+}
+
+func getPrometheusServiceAccount() string {
+	return utils.ValueOrDef(os.Getenv("CHE_OPERATOR__PROMETHEUS_SERVICE_ACCOUNT"), prometheusServiceAccount)
 }
