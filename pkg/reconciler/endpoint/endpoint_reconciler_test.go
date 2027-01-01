@@ -1,5 +1,5 @@
 //
-// Copyright (c) 2019-2026 Red Hat, Inc.
+// Copyright (c) 2019-2027 Red Hat, Inc.
 // This program and the accompanying materials are made
 // available under the terms of the Eclipse Public License 2.0
 // which is available at https://www.eclipse.org/legal/epl-2.0/
@@ -13,11 +13,13 @@
 package endpoint
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
 	chev2 "github.com/eclipse-che/che-operator/api/v2"
 	"github.com/eclipse-che/che-operator/pkg/common/cheerrors"
+	"github.com/eclipse-che/che-operator/pkg/common/clusterapi"
 	"github.com/eclipse-che/che-operator/pkg/common/constants"
 	"github.com/eclipse-che/che-operator/pkg/common/infrastructure"
 	defaults "github.com/eclipse-che/che-operator/pkg/common/operator-defaults"
@@ -32,6 +34,7 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/intstr"
 	"k8s.io/utils/ptr"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
 func cheCluster(mutate func(spec *chev2.CheClusterSpec)) *chev2.CheCluster {
@@ -53,14 +56,27 @@ func flavorKey() types.NamespacedName {
 	return types.NamespacedName{Name: defaults.GetCheFlavor(), Namespace: "eclipse-che"}
 }
 
-// hostPrefix mirrors the prefix buildRoute uses: hardcoded product names,
-// not defaults.GetCheFlavor().
-func hostPrefix() string {
-	if defaults.GetCheFlavor() == "devspaces" {
-		return "devspaces"
+// addOutsideMetadata adds an annotation and a finalizer to the object in the cluster, as another tool would do.
+// Both are lost if the object is deleted and re-created from the blueprint, so checking them afterwards
+// shows that the object was updated in place.
+func addOutsideMetadata(key types.NamespacedName, obj client.Object) {
+	Expect(test.ExpectFound(key, obj)).To(Succeed())
+
+	annotations := obj.GetAnnotations()
+	if annotations == nil {
+		annotations = map[string]string{}
 	}
 
-	return "eclipse-che"
+	annotations["outside-key"] = "outside-value"
+	obj.SetAnnotations(annotations)
+	obj.SetFinalizers(append(obj.GetFinalizers(), "example.com/outside-finalizer"))
+
+	Expect(clusterapi.Get().Client.Update(context.TODO(), obj)).To(Succeed())
+}
+
+func expectOutsideMetadata(obj client.Object) {
+	Expect(obj.GetAnnotations()).To(HaveKeyWithValue("outside-key", "outside-value"))
+	Expect(obj.GetFinalizers()).To(ContainElement("example.com/outside-finalizer"))
 }
 
 var _ = Describe("EndpointReconciler on OpenShift", func() {
@@ -99,7 +115,7 @@ var _ = Describe("EndpointReconciler on OpenShift", func() {
 		Expect(route.Spec.TLS.InsecureEdgeTerminationPolicy).To(Equal(routev1.InsecureEdgeTerminationPolicyRedirect))
 
 		// host is built from the domain and the hardcoded product prefix
-		Expect(route.Spec.Host).To(Equal(fmt.Sprintf("%s.test-domain", hostPrefix())))
+		Expect(route.Spec.Host).To(Equal(fmt.Sprintf("%s.test-domain", reconciler.getDefaultHostPrefix())))
 		Expect(cheCtx.CheHost).To(Equal(route.Spec.Host))
 	})
 
@@ -190,6 +206,28 @@ var _ = Describe("EndpointReconciler on OpenShift", func() {
 		Expect(service.Spec.Ports[0].Name).To(Equal("http"))
 	})
 
+	It("updates the Route host in place when the hostname changes", func() {
+		cheCtx := test.NewCheContextBuilder().
+			WithCheCluster(cheCluster(func(spec *chev2.CheClusterSpec) {
+				spec.Networking.Hostname = "host-1"
+			})).
+			Build()
+
+		Expect(test.ReconcileTwice(cheCtx, reconciler.Reconcile)).To(Succeed())
+
+		addOutsideMetadata(flavorKey(), &routev1.Route{})
+
+		cheCtx.CheCluster.Spec.Networking.Hostname = "host-2"
+
+		Expect(test.ReconcileTwice(cheCtx, reconciler.Reconcile)).To(Succeed())
+
+		route := &routev1.Route{}
+		Expect(test.ExpectFound(flavorKey(), route)).To(Succeed())
+		Expect(route.Spec.Host).To(Equal("host-2"))
+		Expect(cheCtx.CheHost).To(Equal("host-2"))
+		expectOutsideMetadata(route)
+	})
+
 	It("prefers custom hostname over domain", func() {
 		cheCtx := test.NewCheContextBuilder().
 			WithCheCluster(cheCluster(func(spec *chev2.CheClusterSpec) {
@@ -223,7 +261,7 @@ var _ = Describe("EndpointReconciler on OpenShift", func() {
 		Expect(route.Annotations["a"]).To(Equal("b"))
 	})
 
-	It("removes from the Route an annotation removed from the CheCluster", func() {
+	It("keeps on the Route an annotation removed from the CheCluster", func() {
 		cheCtx := test.NewCheContextBuilder().
 			WithCheCluster(cheCluster(func(spec *chev2.CheClusterSpec) {
 				spec.Networking.Domain = "test-domain"
@@ -247,7 +285,7 @@ var _ = Describe("EndpointReconciler on OpenShift", func() {
 		route = &routev1.Route{}
 		Expect(test.ExpectFound(flavorKey(), route)).To(Succeed())
 		Expect(route.Annotations).To(HaveKeyWithValue("kept-key", "kept-value"))
-		Expect(route.Annotations).ToNot(HaveKey("removed-key"))
+		Expect(route.Annotations).To(HaveKeyWithValue("removed-key", "removed-value"))
 	})
 
 	It("recovers the domain from an existing Route", func() {
@@ -270,7 +308,7 @@ var _ = Describe("EndpointReconciler on OpenShift", func() {
 
 		route := &routev1.Route{}
 		Expect(test.ExpectFound(flavorKey(), route)).To(Succeed())
-		Expect(route.Spec.Host).To(Equal(fmt.Sprintf("%s.openshift.example.com", hostPrefix())))
+		Expect(route.Spec.Host).To(Equal(fmt.Sprintf("%s.openshift.example.com", reconciler.getDefaultHostPrefix())))
 	})
 
 	It("is not done while the Route has no host", func() {
@@ -409,7 +447,7 @@ var _ = Describe("EndpointReconciler on Kubernetes", func() {
 		Expect(ingress.Annotations).ToNot(HaveKey("nginx.org/websocket-services"))
 	})
 
-	It("removes from the Ingress an annotation removed from the CheCluster", func() {
+	It("keeps on the Ingress an annotation removed from the CheCluster", func() {
 		cheCtx := test.NewCheContextBuilder().
 			WithCheCluster(cheCluster(func(spec *chev2.CheClusterSpec) {
 				spec.Networking.Hostname = "test-host"
@@ -434,7 +472,30 @@ var _ = Describe("EndpointReconciler on Kubernetes", func() {
 		ingress = &networking.Ingress{}
 		Expect(test.ExpectFound(flavorKey(), ingress)).To(Succeed())
 		Expect(ingress.Annotations).To(HaveKeyWithValue("kept-key", "kept-value"))
-		Expect(ingress.Annotations).ToNot(HaveKey("removed-key"))
+		Expect(ingress.Annotations).To(HaveKeyWithValue("removed-key", "removed-value"))
+	})
+
+	It("updates the Ingress host in place when the hostname changes", func() {
+		cheCtx := test.NewCheContextBuilder().
+			WithCheCluster(cheCluster(func(spec *chev2.CheClusterSpec) {
+				spec.Networking.Hostname = "host-1"
+			})).
+			Build()
+
+		Expect(test.ReconcileTwice(cheCtx, reconciler.Reconcile)).To(Succeed())
+
+		addOutsideMetadata(flavorKey(), &networking.Ingress{})
+
+		cheCtx.CheCluster.Spec.Networking.Hostname = "host-2"
+
+		Expect(test.ReconcileTwice(cheCtx, reconciler.Reconcile)).To(Succeed())
+
+		ingress := &networking.Ingress{}
+		Expect(test.ExpectFound(flavorKey(), ingress)).To(Succeed())
+		Expect(ingress.Spec.Rules[0].Host).To(Equal("host-2"))
+		Expect(ingress.Spec.TLS[0].Hosts).To(Equal([]string{"host-2"}))
+		Expect(cheCtx.CheHost).To(Equal("host-2"))
+		expectOutsideMetadata(ingress)
 	})
 
 	It("moves the ingress class annotation into the IngressClassName field", func() {
@@ -466,6 +527,21 @@ var _ = Describe("EndpointReconciler on Kubernetes", func() {
 		ingress := &networking.Ingress{}
 		Expect(test.ExpectFound(flavorKey(), ingress)).To(Succeed())
 		Expect(ingress.Spec.IngressClassName).To(Equal(ptr.To("nginx")))
+	})
+
+	It("leaves the IngressClassName unset when neither the spec field nor the annotation configures it", func() {
+		cheCtx := test.NewCheContextBuilder().
+			WithCheCluster(cheCluster(func(spec *chev2.CheClusterSpec) {
+				spec.Networking.Hostname = "test-host"
+				spec.Networking.Annotations = map[string]string{"custom": "annotation"}
+			})).
+			Build()
+
+		Expect(test.ReconcileTwice(cheCtx, reconciler.Reconcile)).To(Succeed())
+
+		ingress := &networking.Ingress{}
+		Expect(test.ExpectFound(flavorKey(), ingress)).To(Succeed())
+		Expect(ingress.Spec.IngressClassName).To(BeNil())
 	})
 
 	It("is not done when no host can be resolved", func() {

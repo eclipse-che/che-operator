@@ -1,5 +1,5 @@
 //
-// Copyright (c) 2019-2026 Red Hat, Inc.
+// Copyright (c) 2019-2027 Red Hat, Inc.
 // This program and the accompanying materials are made
 // available under the terms of the Eclipse Public License 2.0
 // which is available at https://www.eclipse.org/legal/epl-2.0/
@@ -13,11 +13,7 @@
 package resources
 
 import (
-	"maps"
-	"slices"
-
 	"github.com/eclipse-che/che-operator/pkg/common/chetypes"
-	"github.com/eclipse-che/che-operator/pkg/provision/clientwrapper"
 	"github.com/eclipse-che/che-operator/pkg/provision/syncher"
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
@@ -39,26 +35,11 @@ type ingressHandler struct {
 }
 
 func (h *ingressHandler) Sync(cheCtx *chetypes.CheContext, ingress *networking.Ingress) error {
-	opts := &clientwrapper.SyncOptions{
-		MergeAnnotations:   false,
-		MergeLabels:        false,
-		PreserveFinalizers: true,
-		SuppressDiff:       h.suppressDiff,
-		DiffOpts: cmp.Options{
-			h.diff,
-			syncher.CmpMetadata(
-				slices.Collect(maps.Keys(ingress.GetLabels())),
-				slices.Collect(maps.Keys(ingress.GetAnnotations())),
-				true,
-				true,
-			),
-		},
-	}
-
-	return syncher.SyncWithOpts(
+	return syncher.SyncObject(
 		cheCtx,
 		ingress,
-		opts,
+		h.diff,
+		h.suppressDiff,
 		h.allowForceRecreate,
 	)
 }

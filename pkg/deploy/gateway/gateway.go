@@ -1,5 +1,5 @@
 //
-// Copyright (c) 2019-2026 Red Hat, Inc.
+// Copyright (c) 2019-2027 Red Hat, Inc.
 // This program and the accompanying materials are made
 // available under the terms of the Eclipse Public License 2.0
 // which is available at https://www.eclipse.org/legal/epl-2.0/
@@ -16,7 +16,6 @@ import (
 	"encoding/base64"
 	"fmt"
 	"os"
-	"reflect"
 
 	"github.com/eclipse-che/che-operator/pkg/common/diffs"
 	"github.com/eclipse-che/che-operator/pkg/common/infrastructure"
@@ -68,14 +67,6 @@ var (
 	roleDiffOpts           = cmpopts.IgnoreFields(rbac.Role{}, "TypeMeta", "ObjectMeta")
 	roleBindingDiffOpts    = cmpopts.IgnoreFields(rbac.RoleBinding{}, "TypeMeta", "ObjectMeta")
 	configMapDiffOpts      = cmpopts.IgnoreFields(corev1.ConfigMap{}, "TypeMeta", "ObjectMeta")
-
-	serviceDefaultDiffOpts = cmp.Options{
-		cmpopts.IgnoreFields(corev1.Service{}, "TypeMeta", "ObjectMeta"),
-		cmp.Comparer(func(x, y corev1.ServiceSpec) bool {
-			return cmp.Equal(x.Ports, y.Ports, cmpopts.IgnoreFields(corev1.ServicePort{}, "TargetPort", "NodePort")) &&
-				reflect.DeepEqual(x.Selector, y.Selector)
-		}),
-	}
 )
 
 type GatewayReconciler struct {
@@ -188,7 +179,7 @@ func syncAll(
 	}
 
 	service := getGatewayServiceSpec(instance)
-	if err := syncGatewayObject(cheCtx, &service, serviceDefaultDiffOpts); err != nil {
+	if err := syncGatewayObject(cheCtx, &service, diffs.Service); err != nil {
 		return false, err
 	}
 

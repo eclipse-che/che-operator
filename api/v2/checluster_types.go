@@ -1,5 +1,5 @@
 //
-// Copyright (c) 2019-2026 Red Hat, Inc.
+// Copyright (c) 2019-2027 Red Hat, Inc.
 // This program and the accompanying materials are made
 // available under the terms of the Eclipse Public License 2.0
 // which is available at https://www.eclipse.org/legal/epl-2.0/
@@ -330,6 +330,8 @@ type AgentSandbox struct {
 // +k8s:openapi-gen=true
 type CheClusterSpecNetworking struct {
 	// Defines labels which will be set for an Ingress (a route for OpenShift platform).
+	// The Operator only adds or updates the listed labels and keeps labels set by other tools.
+	// A label removed from this list is not removed from the Ingress (Route); remove it manually.
 	// +optional
 	Labels map[string]string `json:"labels,omitempty"`
 	// Defines annotations which will be set for an Ingress (a route for OpenShift platform).
@@ -338,6 +340,9 @@ type CheClusterSpecNetworking struct {
 	//     nginx.ingress.kubernetes.io/proxy-read-timeout:    "3600",
 	//     nginx.ingress.kubernetes.io/proxy-connect-timeout: "3600",
 	//     nginx.ingress.kubernetes.io/ssl-redirect:          "true"
+	// The Operator only adds or updates the listed annotations and keeps annotations set by other tools.
+	// An annotation removed from this list is not removed from the Ingress (Route); remove it manually.
+	// On Kubernetes, the default annotations also stay on the Ingress after custom annotations are set.
 	// +optional
 	Annotations map[string]string `json:"annotations,omitempty"`
 	// For an OpenShift cluster, the Operator uses the domain to generate a hostname for the route.
