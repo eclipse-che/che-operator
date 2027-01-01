@@ -17,7 +17,6 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
@@ -48,15 +47,12 @@ type ClientWrapper interface {
 	// DeleteAllOf deletes all objects of the given type.
 	// Returns nil if objects are deleted otherwise returns error.
 	DeleteAllOf(ctx context.Context, obj client.Object, opts ...client.DeleteAllOfOption) error
+	// Patch patches object.
+	// Returns nil if object is patched otherwise returns error.
+	Patch(ctx context.Context, obj client.Object, patch client.Patch, opts ...client.PatchOption) error
 	// List returns list of runtime objects.
 	// Returns nil if list is retrieved otherwise returns error.
 	List(ctx context.Context, list client.ObjectList, opts ...client.ListOption) ([]runtime.Object, error)
-}
-
-type SyncTarget struct {
-	Object   client.Object
-	Key      types.NamespacedName
-	DiffOpts []cmp.Option
 }
 
 type SyncOption interface {

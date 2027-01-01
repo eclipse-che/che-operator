@@ -10,18 +10,17 @@
 //   Red Hat, Inc. - initial API and implementation
 //
 
-package metrics
+package monitoring
 
 import (
+	"github.com/eclipse-che/che-operator/pkg/common/chelabels"
 	"github.com/eclipse-che/che-operator/pkg/common/chetypes"
 	"github.com/eclipse-che/che-operator/pkg/common/constants"
 	"github.com/eclipse-che/che-operator/pkg/common/infrastructure"
-	"github.com/eclipse-che/che-operator/pkg/deploy"
 	monitoringv1 "github.com/prometheus-operator/prometheus-operator/pkg/apis/monitoring/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/utils/ptr"
-	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 )
 
 const (
@@ -30,9 +29,9 @@ const (
 	dwoPrometheusRoleBindingName = "devworkspace-prometheus"
 )
 
-type DWOPrometheusResourceProvider struct{}
+type DWOMonitoringResourceProvider struct{}
 
-func (r *DWOPrometheusResourceProvider) GetPrometheusRoleBinding(cheCtx *chetypes.CheContext) (*rbacv1.RoleBinding, error) {
+func (r *DWOMonitoringResourceProvider) BuildPrometheusRoleBinding(_ *chetypes.CheContext) (*rbacv1.RoleBinding, error) {
 	namespace, err := infrastructure.GetOperatorNamespace()
 	if err != nil {
 		return nil, err
@@ -46,7 +45,7 @@ func (r *DWOPrometheusResourceProvider) GetPrometheusRoleBinding(cheCtx *chetype
 		ObjectMeta: metav1.ObjectMeta{
 			Namespace: namespace,
 			Name:      dwoPrometheusRoleBindingName,
-			Labels:    deploy.GetLabels(constants.MetricsComponentName),
+			Labels:    chelabels.GetStandardLabels(componentName),
 		},
 		Subjects: []rbacv1.Subject{
 			{
@@ -62,16 +61,10 @@ func (r *DWOPrometheusResourceProvider) GetPrometheusRoleBinding(cheCtx *chetype
 		},
 	}
 
-	if namespace == cheCtx.CheCluster.Namespace {
-		if err := controllerutil.SetControllerReference(cheCtx.CheCluster, roleBinding, cheCtx.ClusterAPI.Scheme); err != nil {
-			return nil, err
-		}
-	}
-
 	return roleBinding, nil
 }
 
-func (r *DWOPrometheusResourceProvider) GetPrometheusRole(cheCtx *chetypes.CheContext) (*rbacv1.Role, error) {
+func (r *DWOMonitoringResourceProvider) BuildPrometheusRole(_ *chetypes.CheContext) (*rbacv1.Role, error) {
 	namespace, err := infrastructure.GetOperatorNamespace()
 	if err != nil {
 		return nil, err
@@ -85,7 +78,7 @@ func (r *DWOPrometheusResourceProvider) GetPrometheusRole(cheCtx *chetypes.CheCo
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      dwoPrometheusRoleName,
 			Namespace: namespace,
-			Labels:    deploy.GetLabels(constants.MetricsComponentName),
+			Labels:    chelabels.GetStandardLabels(componentName),
 		},
 		Rules: []rbacv1.PolicyRule{
 			{
@@ -96,16 +89,10 @@ func (r *DWOPrometheusResourceProvider) GetPrometheusRole(cheCtx *chetypes.CheCo
 		},
 	}
 
-	if namespace == cheCtx.CheCluster.Namespace {
-		if err := controllerutil.SetControllerReference(cheCtx.CheCluster, role, cheCtx.ClusterAPI.Scheme); err != nil {
-			return nil, err
-		}
-	}
-
 	return role, nil
 }
 
-func (r *DWOPrometheusResourceProvider) GetServiceMonitor(cheCtx *chetypes.CheContext) (*monitoringv1.ServiceMonitor, error) {
+func (r *DWOMonitoringResourceProvider) BuildServiceMonitor(cheCtx *chetypes.CheContext) (*monitoringv1.ServiceMonitor, error) {
 	operatorNamespace, err := infrastructure.GetOperatorNamespace()
 	if err != nil {
 		return nil, err
@@ -124,7 +111,7 @@ func (r *DWOPrometheusResourceProvider) GetServiceMonitor(cheCtx *chetypes.CheCo
 		ObjectMeta: metav1.ObjectMeta{
 			Namespace: cheCtx.CheCluster.Namespace,
 			Name:      dwoServiceMonitorName,
-			Labels:    deploy.GetLabels(constants.MetricsComponentName),
+			Labels:    chelabels.GetStandardLabels(componentName),
 		},
 		Spec: monitoringv1.ServiceMonitorSpec{
 			Endpoints: []monitoringv1.Endpoint{
@@ -151,10 +138,6 @@ func (r *DWOPrometheusResourceProvider) GetServiceMonitor(cheCtx *chetypes.CheCo
 				},
 			},
 		},
-	}
-
-	if err := controllerutil.SetControllerReference(cheCtx.CheCluster, serviceMonitor, cheCtx.ClusterAPI.Scheme); err != nil {
-		return nil, err
 	}
 
 	return serviceMonitor, nil
