@@ -1,5 +1,5 @@
 //
-// Copyright (c) 2019-2026 Red Hat, Inc.
+// Copyright (c) 2019-2027 Red Hat, Inc.
 // This program and the accompanying materials are made
 // available under the terms of the Eclipse Public License 2.0
 // which is available at https://www.eclipse.org/legal/epl-2.0/
@@ -53,6 +53,10 @@ var Service = cmp.Options{
 	cmp.Comparer(func(x, y corev1.ServiceSpec) bool {
 		return maps.Equal(x.Selector, y.Selector) && reflect.DeepEqual(x.Ports, y.Ports)
 	}),
+}
+
+var Secret = cmp.Options{
+	cmpopts.IgnoreFields(corev1.Secret{}, "TypeMeta", "ObjectMeta"),
 }
 
 // ConfigMap respects existed labels and annotations

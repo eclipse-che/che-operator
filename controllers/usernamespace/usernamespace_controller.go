@@ -1,5 +1,5 @@
 //
-// Copyright (c) 2019-2026 Red Hat, Inc.
+// Copyright (c) 2019-2027 Red Hat, Inc.
 // This program and the accompanying materials are made
 // available under the terms of the Eclipse Public License 2.0
 // which is available at https://www.eclipse.org/legal/epl-2.0/
@@ -43,7 +43,6 @@ import (
 
 	dwconstants "github.com/devfile/devworkspace-operator/pkg/constants"
 	chev2 "github.com/eclipse-che/che-operator/api/v2"
-	"github.com/eclipse-che/che-operator/pkg/deploy"
 	configv1 "github.com/openshift/api/config/v1"
 	projectv1 "github.com/openshift/api/project/v1"
 	"github.com/sirupsen/logrus"
@@ -387,7 +386,7 @@ func (r *CheUserNamespaceReconciler) reconcileSelfSignedCert(ctx context.Context
 	if err := r.clusterAPI.NonCachingClientWrapper.Sync(
 		ctx,
 		targetCert,
-		&clientwrapper.SyncOptions{DiffOpts: deploy.SecretDiffOpts},
+		&clientwrapper.SyncOptions{DiffOpts: diffs.Secret},
 	); err != nil {
 		return fmt.Errorf("failed to sync Secret %s/%s: %w", targetCert.Namespace, targetCert.Name, err)
 	}

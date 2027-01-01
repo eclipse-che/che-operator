@@ -1,5 +1,5 @@
 //
-// Copyright (c) 2019-2026 Red Hat, Inc.
+// Copyright (c) 2019-2027 Red Hat, Inc.
 // This program and the accompanying materials are made
 // available under the terms of the Eclipse Public License 2.0
 // which is available at https://www.eclipse.org/legal/epl-2.0/
@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/eclipse-che/che-operator/pkg/common/diffs"
 	"github.com/eclipse-che/che-operator/pkg/common/infrastructure"
 	"github.com/eclipse-che/che-operator/pkg/provision/resources"
 	"github.com/eclipse-che/che-operator/pkg/reconciler"
@@ -66,7 +67,6 @@ var (
 	roleDiffOpts           = cmpopts.IgnoreFields(rbac.Role{}, "TypeMeta", "ObjectMeta")
 	roleBindingDiffOpts    = cmpopts.IgnoreFields(rbac.RoleBinding{}, "TypeMeta", "ObjectMeta")
 	configMapDiffOpts      = cmpopts.IgnoreFields(corev1.ConfigMap{}, "TypeMeta", "ObjectMeta")
-	secretDiffOpts         = cmpopts.IgnoreFields(corev1.Secret{}, "TypeMeta", "ObjectMeta")
 )
 
 type GatewayReconciler struct {
@@ -127,7 +127,7 @@ func syncAll(
 		return false, err
 	}
 
-	if err := syncGatewayObject(cheCtx, oauthSecret, secretDiffOpts); err != nil {
+	if err := syncGatewayObject(cheCtx, oauthSecret, diffs.Secret); err != nil {
 		return false, err
 	}
 
@@ -179,7 +179,7 @@ func syncAll(
 	}
 
 	service := getGatewayServiceSpec(instance)
-	if err := syncGatewayObject(cheCtx, &service, deploy.ServiceDefaultDiffOpts); err != nil {
+	if err := syncGatewayObject(cheCtx, &service, diffs.Service); err != nil {
 		return false, err
 	}
 
@@ -255,7 +255,7 @@ func getGatewayServerConfigSpec(cheCtx *chetypes.CheContext) (*corev1.ConfigMap,
 		serverComponentName,
 		"PathPrefix(`/api`) || PathPrefix(`/swagger`) || PathPrefix(`/_app`)",
 		10,
-		"http://"+deploy.CheServiceName+":8080",
+		fmt.Sprintf("http://%s:%d", constants.CheServiceName, constants.DefaultServerPort),
 		[]string{})
 
 	if cheCtx.CheCluster.IsAccessTokenConfigured() {

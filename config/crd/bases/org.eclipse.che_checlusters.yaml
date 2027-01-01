@@ -1,5 +1,5 @@
 #
-# Copyright (c) 2019-2026 Red Hat, Inc.
+# Copyright (c) 2019-2027 Red Hat, Inc.
 # This program and the accompanying materials are made
 # available under the terms of the Eclipse Public License 2.0
 # which is available at https://www.eclipse.org/legal/epl-2.0/
@@ -27845,6 +27845,9 @@ spec:
                           nginx.ingress.kubernetes.io/proxy-read-timeout:    "3600",
                           nginx.ingress.kubernetes.io/proxy-connect-timeout: "3600",
                           nginx.ingress.kubernetes.io/ssl-redirect:          "true"
+                      The Operator only adds or updates the listed annotations and keeps annotations set by other tools.
+                      An annotation removed from this list is not removed from the Ingress (Route); remove it manually.
+                      On Kubernetes, the default annotations also stay on the Ingress after custom annotations are set.
                     type: object
                   auth:
                     default:
@@ -30683,8 +30686,10 @@ spec:
                   labels:
                     additionalProperties:
                       type: string
-                    description: Defines labels which will be set for an Ingress (a
-                      route for OpenShift platform).
+                    description: |-
+                      Defines labels which will be set for an Ingress (a route for OpenShift platform).
+                      The Operator only adds or updates the listed labels and keeps labels set by other tools.
+                      A label removed from this list is not removed from the Ingress (Route); remove it manually.
                     type: object
                   networkPolicy:
                     description: |-

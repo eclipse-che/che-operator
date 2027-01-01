@@ -1,5 +1,5 @@
 //
-// Copyright (c) 2019-2026 Red Hat, Inc.
+// Copyright (c) 2019-2027 Red Hat, Inc.
 // This program and the accompanying materials are made
 // available under the terms of the Eclipse Public License 2.0
 // which is available at https://www.eclipse.org/legal/epl-2.0/
@@ -30,6 +30,7 @@ import (
 	"github.com/eclipse-che/che-operator/pkg/reconciler/dashboard"
 	dwonamespace "github.com/eclipse-che/che-operator/pkg/reconciler/dwo-namespace"
 	editorsdefinitions "github.com/eclipse-che/che-operator/pkg/reconciler/editors-definitions"
+	"github.com/eclipse-che/che-operator/pkg/reconciler/endpoint"
 	kubernetesimagepuller "github.com/eclipse-che/che-operator/pkg/reconciler/kubernetes-image-puller"
 	"github.com/eclipse-che/che-operator/pkg/reconciler/labelbackfill"
 	"github.com/eclipse-che/che-operator/pkg/reconciler/networkpolicy"
@@ -99,7 +100,7 @@ func NewReconciler(namespace string) *CheClusterReconciler {
 
 	// we have to expose che endpoint independently of syncing other server
 	// resources since che host is used for dashboard deployment and che config map
-	reconcilerManager.AddReconciler(server.NewCheHostReconciler())
+	reconcilerManager.AddReconciler(endpoint.NewReconciler())
 	// detect whether a self-signed certificate is used right after the che endpoint
 	// is exposed since the che route/ingress is used to get the certificates chain
 	reconcilerManager.AddReconciler(selfsignedcert.NewReconciler())

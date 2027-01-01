@@ -1,5 +1,5 @@
 //
-// Copyright (c) 2019-2026 Red Hat, Inc.
+// Copyright (c) 2019-2027 Red Hat, Inc.
 // This program and the accompanying materials are made
 // available under the terms of the Eclipse Public License 2.0
 // which is available at https://www.eclipse.org/legal/epl-2.0/
@@ -23,7 +23,6 @@ import (
 	"github.com/eclipse-che/che-operator/pkg/common/infrastructure"
 	defaults "github.com/eclipse-che/che-operator/pkg/common/operator-defaults"
 	"github.com/eclipse-che/che-operator/pkg/common/utils"
-	"github.com/eclipse-che/che-operator/pkg/deploy"
 	"github.com/eclipse-che/che-operator/pkg/deploy/tls"
 	"github.com/eclipse-che/che-operator/pkg/provision/resources"
 	configv1 "github.com/openshift/api/config/v1"
@@ -235,7 +234,7 @@ func (r *DashboardReconciler) collectEnvVar(cheCtx *chetypes.CheContext) ([]core
 		},
 		corev1.EnvVar{
 			Name:  "CHE_INTERNAL_URL",
-			Value: fmt.Sprintf("http://%s.%s.svc:8080/api", deploy.CheServiceName, cheCtx.CheCluster.Namespace),
+			Value: fmt.Sprintf("http://%s.%s.svc:%d/api", constants.CheServiceName, cheCtx.CheCluster.Namespace, constants.DefaultServerPort),
 		},
 	)
 

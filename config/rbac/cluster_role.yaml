@@ -162,6 +162,7 @@ rules:
       - routes/custom-host
     verbs:
       - create
+      - update
   - apiGroups:
       - image.openshift.io
     resources:

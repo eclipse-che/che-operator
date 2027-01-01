@@ -1,5 +1,5 @@
 //
-// Copyright (c) 2019-2026 Red Hat, Inc.
+// Copyright (c) 2019-2027 Red Hat, Inc.
 // This program and the accompanying materials are made
 // available under the terms of the Eclipse Public License 2.0
 // which is available at https://www.eclipse.org/legal/epl-2.0/
@@ -378,7 +378,7 @@ func mergeMetadata(syncOptions SyncOptions, obj client.Object, actual client.Obj
 
 // isRecreate returns true, if object should be deleted/created instead of being updated.
 func (k K8sClientWrapper) isRecreate(kind string) bool {
-	return kind == "Service" || kind == "Ingress" || kind == "Route" || kind == "Job"
+	return kind == "Service" || kind == "Job"
 }
 
 func (k K8sClientWrapper) ensureGVK(obj client.Object) error {
