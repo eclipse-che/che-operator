@@ -1,5 +1,5 @@
 //
-// Copyright (c) 2019-2026 Red Hat, Inc.
+// Copyright (c) 2019-2027 Red Hat, Inc.
 // This program and the accompanying materials are made
 // available under the terms of the Eclipse Public License 2.0
 // which is available at https://www.eclipse.org/legal/epl-2.0/
@@ -21,7 +21,6 @@ import (
 	"github.com/eclipse-che/che-operator/pkg/common/cheproxy"
 	"github.com/eclipse-che/che-operator/pkg/common/clusterapi"
 	"github.com/eclipse-che/che-operator/pkg/common/constants"
-	"github.com/eclipse-che/che-operator/pkg/deploy/metrics"
 	"github.com/eclipse-che/che-operator/pkg/provision/resources"
 	"github.com/eclipse-che/che-operator/pkg/reconciler"
 	"github.com/eclipse-che/che-operator/pkg/reconciler/agentsandbox"
@@ -32,6 +31,7 @@ import (
 	editorsdefinitions "github.com/eclipse-che/che-operator/pkg/reconciler/editors-definitions"
 	kubernetesimagepuller "github.com/eclipse-che/che-operator/pkg/reconciler/kubernetes-image-puller"
 	"github.com/eclipse-che/che-operator/pkg/reconciler/labelbackfill"
+	"github.com/eclipse-che/che-operator/pkg/reconciler/monitoring"
 	"github.com/eclipse-che/che-operator/pkg/reconciler/networkpolicy"
 	"github.com/eclipse-che/che-operator/pkg/reconciler/oauthclient"
 	pluginregistry "github.com/eclipse-che/che-operator/pkg/reconciler/plugin-registry"
@@ -133,7 +133,7 @@ func NewReconciler(namespace string) *CheClusterReconciler {
 	reconcilerManager.AddReconciler(agentsandbox.NewReconciler())
 
 	if infrastructure.IsServiceMonitorEnabled() {
-		reconcilerManager.AddReconciler(metrics.NewMetricsReconciler())
+		reconcilerManager.AddReconciler(monitoring.NewMetricsReconciler())
 	}
 
 	return &CheClusterReconciler{

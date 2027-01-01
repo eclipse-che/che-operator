@@ -1,5 +1,5 @@
 //
-// Copyright (c) 2019-2026 Red Hat, Inc.
+// Copyright (c) 2019-2027 Red Hat, Inc.
 // This program and the accompanying materials are made
 // available under the terms of the Eclipse Public License 2.0
 // which is available at https://www.eclipse.org/legal/epl-2.0/
@@ -155,6 +155,30 @@ func (k K8sClientWrapper) DeleteAllOf(
 	opts ...client.DeleteAllOfOption,
 ) error {
 	return k.cli.DeleteAllOf(ctx, obj, opts...)
+}
+
+func (k K8sClientWrapper) Patch(
+	ctx context.Context,
+	obj client.Object,
+	patch client.Patch,
+	opts ...client.PatchOption,
+) error {
+	defer func() {
+		// ensure GVK is set (for original object) when function returns
+		_ = k.ensureGVK(obj)
+	}()
+
+	if err := k.ensureGVK(obj); err != nil {
+		return err
+	}
+
+	if err := k.cli.Patch(ctx, obj, patch, opts...); err != nil {
+		return err
+	}
+
+	logger.Info("Object patched", "kind", GetObjectType(obj), "namespace", obj.GetNamespace(), "name", obj.GetName())
+
+	return nil
 }
 
 func (k K8sClientWrapper) List(ctx context.Context, list client.ObjectList, opts ...client.ListOption) ([]runtime.Object, error) {
